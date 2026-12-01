@@ -2,7 +2,6 @@ just tiktok mod for chrome
 
 **the beta test,I not answer if you get banned in tiktok for using us, trust you doesn't get banned because using us**
 
-![cute cat](image.png)
 
 [get latest](https://github.com/Rud10k/KeroTok)
 
@@ -19,4 +18,10 @@ more coming soon
 **why did I create this?**
 
 i always want to create my TikTok mod and fonaly I created a chrome plugin that's open sorce and free to use to every one!
+
+
+
+
+
+thanks for using! if you using...
 
