@@ -7,8 +7,8 @@ just tiktok mod for chrome
 ![Visitors](https://komarev.com/ghpvc/?username=YOUR_USERNAME) you can be first beta tester that's try this mod
 
 >make ui less visible
->accent color 
->auto video scroll
->video speed on every video
+accent color 
+auto video scroll
+video speed on every video
 
 more coming soon
