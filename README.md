@@ -5,3 +5,10 @@ just tiktok mod for chrome
 [get latest](https://github.com/Rud10k/KeroTok)
 
 ![Visitors](https://komarev.com/ghpvc/?username=YOUR_USERNAME) you can be first beta tester that's try this mod
+
+>make ui less visible
+>accent color 
+>auto video scroll
+>video speed on every video
+
+more coming soon
