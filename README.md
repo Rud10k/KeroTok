@@ -12,3 +12,9 @@ auto video scroll,
 video speed on every video
 
 more coming soon
+
+
+**why did I create this?**
+
+i always want to create my TikTok mod and fonaly I created a chrome plugin that's open sorce and free to use to every one!
+
