@@ -1,0 +1,409 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --kt-accent: #fe2c55;
+  --kt-accent-glow: rgba(254, 44, 85, 0.45);
+  --kt-font: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+/* =========================================================
+   1. ACCENT COLORS (Follow/Subscribe & Switcher only;
+      timeline progress bar and volume sliders are excluded)
+   ========================================================= */
+html.kt-active [role="switch"][aria-checked="true"]:not([aria-label*="volume" i]):not([aria-label*="gars" i]),
+html.kt-active button[aria-pressed="true"]:not([aria-label*="volume" i]):not([aria-label*="gars" i]),
+html.kt-active [data-e2e="top-tab-active-line"],
+html.kt-active div[class*="DivBottomLine"] {
+  background-color: var(--kt-accent) !important;
+  border-color: var(--kt-accent) !important;
+}
+
+/* Explicitly keep timeline (progress/seek) and volume sliders untouched */
+html.kt-active [data-e2e="video-progress-bar"],
+html.kt-active [data-e2e="video-progress-bar"] *,
+html.kt-active div[class*="DivSeekBar"],
+html.kt-active div[class*="DivProgressBar"],
+html.kt-active div[class*="DivProgressBar"] *,
+html.kt-active [class*="Volume" i],
+html.kt-active [class*="Volume" i] *,
+html.kt-active [aria-label*="volume" i],
+html.kt-active [aria-label*="volume" i] *,
+html.kt-active [aria-label*="mute" i],
+html.kt-active [aria-label*="mute" i] *,
+html.kt-active [aria-label*="gars" i],
+html.kt-active [aria-label*="gars" i] * {
+  accent-color: auto !important;
+  box-shadow: none !important;
+}
+
+/* =========================================================
+   2. FOLLOW BUTTON HOP & BOUNCE BACK TO PLACE
+   ========================================================= */
+@keyframes ktFollowHopBounce {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  26% {
+    transform: translateY(-18px) scale(1.1);
+  }
+  50% {
+    transform: translateY(4px) scale(0.95);
+  }
+  72% {
+    transform: translateY(-7px) scale(1.04);
+  }
+  88% {
+    transform: translateY(2px) scale(0.99);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+
+.kt-follow-bounce {
+  animation: ktFollowHopBounce 0.65s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+/* =========================================================
+   3. UI EDIT STUDIO (FIXED DRAGGABLE BUTTONS)
+   ========================================================= */
+html.kt-edit-mode .kt-draggable-btn {
+  outline: 2px dashed #00e5ff !important;
+  outline-offset: 2px;
+  cursor: grab !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  touch-action: none !important;
+}
+
+html.kt-edit-mode .kt-draggable-btn:active,
+html.kt-edit-mode .kt-dragging-active {
+  cursor: grabbing !important;
+  outline: 2px solid var(--kt-accent) !important;
+  opacity: 0.92 !important;
+}
+
+/* =========================================================
+   4. FAKE VERIFICATION BADGE
+   ========================================================= */
+.kt-fake-verify-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #20d5ec;
+  color: #ffffff;
+  font-family: var(--kt-font);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: middle;
+  box-shadow: 0 0 8px rgba(32, 213, 236, 0.45);
+  flex-shrink: 0;
+}
+
+/* =========================================================
+   5. HIDE LIVE STREAMS, VIDEOS, AND PHOTOS
+   ========================================================= */
+html.kt-hide-live .kt-is-live,
+html.kt-hide-live [data-e2e="live-badge"],
+html.kt-hide-live a[href*="/live"],
+html.kt-hide-live div[class*="Live" i][class*="Card" i] {
+  display: none !important;
+}
+
+html.kt-hide-videos .kt-is-video {
+  display: none !important;
+}
+
+html.kt-hide-photos .kt-is-photo,
+html.kt-hide-photos [data-e2e="photo-mode-badge"],
+html.kt-hide-photos div[class*="PhotoMode" i] {
+  display: none !important;
+}
+
+/* =========================================================
+   6. EXTRA FEATURES: CLEAN VIEW, CINEMA MODE & MAKE VIDEO BIGGER
+   ========================================================= */
+html.kt-clean-view [data-e2e="nav-side-bar"],
+html.kt-clean-view div[class*="DivSideNavContainer"],
+html.kt-clean-view [data-e2e="top-nav-container"],
+html.kt-clean-view div[class*="DivHeaderContainer"] {
+  opacity: 0.08 !important;
+  transition: opacity 0.2s ease !important;
+}
+
+html.kt-clean-view [data-e2e="nav-side-bar"]:hover,
+html.kt-clean-view div[class*="DivSideNavContainer"]:hover,
+html.kt-clean-view [data-e2e="top-nav-container"]:hover,
+html.kt-clean-view div[class*="DivHeaderContainer"]:hover {
+  opacity: 1 !important;
+}
+
+html.kt-cinema-mode video {
+  filter: contrast(1.08) saturate(1.14) !important;
+}
+
+html.kt-big-video video {
+  transform: scale(1.18) !important;
+  transform-origin: center center !important;
+  transition: transform 0.2s ease !important;
+  z-index: 5 !important;
+}
+
+html.kt-big-video div[class*="DivVideoContainer"],
+html.kt-big-video div[class*="DivPlayerContainer"],
+html.kt-big-video div[class*="DivBasicPlayerWrapper"] {
+  overflow: visible !important;
+}
+
+/* =========================================================
+   7. KEROTOK FLOATING DOCK & HIDE STATE
+   ========================================================= */
+html.kt-dock-hidden #kt-dock {
+  display: none !important;
+}
+
+#kt-dock {
+  position: fixed;
+  bottom: 20px;
+  left: 20px;
+  z-index: 999999;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 780px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(14, 16, 24, 0.95);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  font-family: var(--kt-font);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#kt-dock .kt-brand {
+  font-weight: 800;
+  font-size: 12px;
+  padding: 0 6px;
+  color: var(--kt-accent);
+  letter-spacing: 0.2px;
+}
+
+#kt-dock .kt-speed-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #222638;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+#kt-dock .kt-speed-wrap input[type="range"] {
+  width: 72px;
+  accent-color: var(--kt-accent);
+  cursor: pointer;
+}
+
+#kt-dock button {
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-family: var(--kt-font);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #ffffff;
+  background: #222638;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+#kt-dock button:hover {
+  background: #2e344c;
+}
+
+#kt-dock button.active {
+  background: var(--kt-accent);
+  border-color: var(--kt-accent);
+  color: #ffffff;
+}
+
+#kt-dock button.kt-dl-btn {
+  background: #1d4ed8;
+  border-color: rgba(96, 165, 250, 0.5);
+}
+
+#kt-dock button.kt-dl-btn:hover {
+  background: #2563eb;
+}
+
+#kt-dock button.kt-hide-btn {
+  background: rgba(255, 44, 85, 0.22);
+  border-color: rgba(255, 44, 85, 0.5);
+}
+
+#kt-dock button.kt-hide-btn:hover {
+  background: #fe2c55;
+}
+
+/* =========================================================
+   8. STICKERS IN COMMENTS (PHOTO UPLOAD REMOVED)
+   ========================================================= */
+#kt-comment-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: rgba(18, 20, 30, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-family: var(--kt-font);
+  z-index: 9999;
+}
+
+#kt-comment-bar .kt-sticker-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 3px 7px;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+#kt-comment-bar .kt-sticker-btn:hover {
+  transform: scale(1.16);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* =========================================================
+   9. LARGE IN-PAGE UPDATE POPUP (TIKTOK OVERLAY)
+   ========================================================= */
+#kt-update-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 6, 12, 0.82);
+  backdrop-filter: blur(8px);
+  font-family: var(--kt-font);
+}
+
+#kt-update-backdrop.kt-show {
+  display: flex;
+}
+
+#kt-update-modal {
+  position: relative;
+  width: 100%;
+  max-width: 520px;
+  padding: 28px 26px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, #171a26 0%, #0e1018 100%);
+  color: #ffffff;
+  border: 1px solid rgba(254, 44, 85, 0.45);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 35px rgba(254, 44, 85, 0.22);
+  text-align: center;
+}
+
+#kt-update-close-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  font-family: var(--kt-font);
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+#kt-update-close-x:hover {
+  background: var(--kt-accent);
+  border-color: var(--kt-accent);
+  transform: scale(1.06);
+}
+
+#kt-update-badge {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(254, 44, 85, 0.18);
+  border: 1px solid rgba(254, 44, 85, 0.5);
+  color: #ff6b88;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  margin-bottom: 14px;
+}
+
+#kt-update-modal h2 {
+  margin: 0 0 10px 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+#kt-update-modal p {
+  margin: 0 0 22px 0;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #d3d8ec;
+}
+
+#kt-update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
+#kt-update-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 22px;
+  border-radius: 12px;
+  background: var(--kt-accent);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+}
+
+#kt-update-dismiss {
+  padding: 12px 18px;
+  border-radius: 12px;
+  background: #24293d;
+  color: #ffffff;
+  font-family: var(--kt-font);
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+}
