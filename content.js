@@ -1130,6 +1130,7 @@ function initKeroTok() {
     applySettings(items);
     createDock();
     ensureClock();
+    applyUserBadges();
     registerDraggableButtons();
     syncRemoteUpdateNotice();
   });
@@ -1143,6 +1144,7 @@ function initKeroTok() {
       applyAccentToButtons();
       applyPlaybackSpeed();
       applyExactNumbers();
+      applyUserBadges();
       });
     observer.observe(document.body, { childList: true, subtree: true });
   }
@@ -1251,3 +1253,150 @@ setInterval(() => {
   const clock = document.getElementById("kt-clock");
   if (clock) clock.textContent = formatClockText();
 }, 1000);
+
+
+const KT_USER_BADGES = {
+  "girliijhsoi": {
+    type: "beta",
+    label: "Beta tester",
+    reason: "the first beta tester"
+  },
+  "rudolf_the_tiktoker": {
+    type: "owner",
+    label: "Owner",
+    reason: "the creator of KeroTok"
+  }
+};
+
+function showBadgeToast(badgeInfo) {
+  if (!document.body || !badgeInfo) return;
+
+  let container = document.getElementById("kt-badge-toast-container");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "kt-badge-toast-container";
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement("div");
+  toast.className = `kt-badge-toast kt-toast-${badgeInfo.type}`;
+  toast.setAttribute("role", "status");
+  toast.setAttribute("aria-live", "polite");
+
+  toast.innerHTML = `
+    <div class="kt-badge-toast-icon">${createUserBadgeElement(badgeInfo, true).outerHTML}</div>
+    <div class="kt-badge-toast-body">
+      <div class="kt-badge-toast-title">${badgeInfo.label}</div>
+      <div class="kt-badge-toast-desc">${badgeInfo.reason}</div>
+    </div>
+  `;
+
+  container.prepend(toast);
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      toast.classList.add("kt-toast-visible");
+    });
+  });
+
+  setTimeout(() => {
+    toast.classList.remove("kt-toast-visible");
+    toast.classList.add("kt-toast-leaving");
+    setTimeout(() => {
+      toast.remove();
+      if (container && container.children.length === 0) {
+        container.remove();
+      }
+    }, 360);
+  }, 8000);
+}
+
+function createUserBadgeElement(badgeInfo, forToast = false) {
+  const wrap = document.createElement(forToast ? "div" : "button");
+  if (!forToast) {
+    wrap.type = "button";
+  }
+  wrap.className = `kt-user-badge kt-badge-${badgeInfo.type}`;
+  wrap.title = `${badgeInfo.label} — ${badgeInfo.reason}`;
+  wrap.setAttribute("aria-label", `${badgeInfo.label}: ${badgeInfo.reason}`);
+
+  if (badgeInfo.type === "beta") {
+    wrap.innerHTML = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#f36b24"/>
+      <text x="32" y="27" text-anchor="middle" fill="#ffffff" font-family="'TikTok Sans', Arial, sans-serif" font-size="16" font-weight="600">Beta</text>
+      <text x="32" y="46" text-anchor="middle" fill="#ffffff" font-family="'TikTok Sans', Arial, sans-serif" font-size="16" font-weight="600">tester</text>
+    </svg>`;
+  } else if (badgeInfo.type === "owner") {
+    wrap.innerHTML = `<svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#ff274b"/>
+      <rect x="13" y="17" width="38" height="30" rx="5" fill="none" stroke="#ffffff" stroke-width="4.2"/>
+      <line x1="13" y1="24" x2="36" y2="24" stroke="#ffffff" stroke-width="3.6"/>
+      <circle cx="19.5" cy="20.5" r="1.8" fill="#ffffff"/>
+      <circle cx="24.5" cy="20.5" r="1.8" fill="#ffffff"/>
+      <path d="M40 13.5 C42.8 13.5 45 15.7 45 18.5 L45 33.5 L40 41 L35 33.5 L35 18.5 C35 15.7 37.2 13.5 40 13.5 Z" fill="#ffffff" stroke="#ff274b" stroke-width="1.8"/>
+    </svg>`;
+  }
+
+  if (!forToast) {
+    wrap.addEventListener(
+      "click",
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        showBadgeToast(badgeInfo);
+      },
+      true
+    );
+  }
+
+  return wrap;
+}
+
+function normalizeHandle(raw) {
+  if (!raw) return "";
+  return raw.trim().replace(/^@+/, "").toLowerCase();
+}
+
+function extractHandleFromElement(el) {
+  if (!el) return "";
+  const href = el.getAttribute("href") || el.closest("a")?.getAttribute("href") || "";
+  const hrefMatch = href.match(/\/@([a-zA-Z0-9._]+)/);
+  if (hrefMatch) return normalizeHandle(hrefMatch[1]);
+
+  const txt = (el.textContent || "").trim();
+  const atMatch = txt.match(/^@?([a-zA-Z0-9._]{2,32})$/);
+  if (atMatch) return normalizeHandle(atMatch[1]);
+
+  return "";
+}
+
+function applyUserBadges() {
+  const selectors = [
+    '[data-e2e="user-title"]',
+    '[data-e2e="user-subtitle"]',
+    '[data-e2e="browse-username"]',
+    '[data-e2e="video-author-uniqueid"]',
+    '[data-e2e="comment-username-1"]',
+    '[data-e2e="comment-username-2"]',
+    'a[href^="/@"]'
+  ];
+
+  document.querySelectorAll(selectors.join(",")).forEach((el) => {
+    if (el.closest("#kt-dock") || el.closest("#kt-clock") || el.closest("#kt-update-backdrop") || el.closest("#kt-badge-toast-container")) return;
+    if (el.querySelector("img, video")) return;
+
+    const handle = extractHandleFromElement(el);
+    const badgeInfo = KT_USER_BADGES[handle];
+    if (!badgeInfo) return;
+
+    const parentTarget = el.parentElement;
+    if (el.dataset.ktBadged === badgeInfo.type) return;
+    if (parentTarget && parentTarget.querySelector(`.kt-user-badge.kt-badge-${badgeInfo.type}`)) return;
+    if (el.querySelector(`.kt-user-badge.kt-badge-${badgeInfo.type}`)) return;
+
+    el.dataset.ktBadged = badgeInfo.type;
+    const badgeEl = createUserBadgeElement(badgeInfo, false);
+    el.appendChild(badgeEl);
+  });
+}

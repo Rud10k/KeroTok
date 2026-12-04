@@ -414,3 +414,116 @@ html.kt-dock-hidden #kt-dock {
   border: 1px solid rgba(255, 255, 255, 0.14);
   cursor: pointer;
 }
+
+
+.kt-user-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+  margin-left: 6px !important;
+  width: 20px !important;
+  height: 20px !important;
+  padding: 0 !important;
+  border: none !important;
+  background: transparent !important;
+  flex-shrink: 0 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  user-select: none !important;
+  transition: transform 0.14s ease !important;
+}
+
+.kt-user-badge:hover {
+  transform: scale(1.14) !important;
+}
+
+.kt-user-badge svg {
+  width: 20px !important;
+  height: 20px !important;
+  display: block !important;
+}
+
+#kt-badge-toast-container {
+  position: fixed !important;
+  top: 18px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  z-index: 2147483647 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  gap: 10px !important;
+  pointer-events: none !important;
+  max-width: calc(100vw - 32px) !important;
+}
+
+.kt-badge-toast {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 12px 18px !important;
+  border-radius: 16px !important;
+  background: rgba(18, 20, 28, 0.96) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.65) !important;
+  backdrop-filter: blur(12px) !important;
+  font-family: var(--kt-font) !important;
+  opacity: 0 !important;
+  transform: translateY(-34px) !important;
+  transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease !important;
+  pointer-events: auto !important;
+}
+
+.kt-badge-toast.kt-toast-visible {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+}
+
+.kt-badge-toast.kt-toast-leaving {
+  opacity: 0 !important;
+  transform: translateY(-28px) !important;
+}
+
+.kt-badge-toast-icon .kt-user-badge {
+  margin-left: 0 !important;
+  width: 34px !important;
+  height: 34px !important;
+  cursor: default !important;
+  transform: none !important;
+}
+
+.kt-badge-toast-icon .kt-user-badge svg {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.kt-badge-toast-body {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+}
+
+.kt-badge-toast-title {
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  line-height: 1.25 !important;
+  color: #ffffff !important;
+}
+
+.kt-badge-toast.kt-toast-beta .kt-badge-toast-title {
+  color: #ff9d66 !important;
+}
+
+.kt-badge-toast.kt-toast-owner .kt-badge-toast-title {
+  color: #ff6b88 !important;
+}
+
+.kt-badge-toast-desc {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: #e5e7eb !important;
+}
