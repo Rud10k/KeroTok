@@ -1,18 +1,24 @@
 const DEFAULT_SETTINGS = {
   editMode: false,
+  removeMode: false,
   accentEnabled: false,
   accentColor: "#0088ff",
   followBounce: true,
+  searchBounce: true,
   autoScroll: false,
   playbackSpeed: 1,
   cleanView: false,
   cinemaMode: false,
   makeVideoBigger: false,
-  fakeVerification: false,
+  hideVideoMeta: false,
   dockHidden: false,
   hideLive: false,
   hideVideos: false,
-  hidePhotos: false
+  hidePhotos: false,
+  customBgEnabled: false,
+  customBgUrl: "",
+  customTabTitle: "",
+  customTabIcon: ""
 };
 
 const GITHUB_URL = "https://github.com/Rud10k/KeroTok";
@@ -21,16 +27,26 @@ const TIKTOK_URL = "https://www.tiktok.com/@rudolf_the_tiktoker";
 const accentColorPicker = document.getElementById("accentColorPicker");
 const accentSwitch = document.getElementById("accentSwitch");
 const editModeBtn = document.getElementById("editModeBtn");
+const removeModeBtn = document.getElementById("removeModeBtn");
 const resetPosBtn = document.getElementById("resetPosBtn");
 const followBounceSwitch = document.getElementById("followBounceSwitch");
+const searchBounceSwitch = document.getElementById("searchBounceSwitch");
 const autoScrollSwitch = document.getElementById("autoScrollSwitch");
 const dockHiddenSwitch = document.getElementById("dockHiddenSwitch");
+const hideVideoMetaSwitch = document.getElementById("hideVideoMetaSwitch");
 const cleanViewSwitch = document.getElementById("cleanViewSwitch");
 const cinemaModeSwitch = document.getElementById("cinemaModeSwitch");
 const makeVideoBiggerSwitch = document.getElementById("makeVideoBiggerSwitch");
-const fakeVerifySwitch = document.getElementById("fakeVerifySwitch");
 const speedSlider = document.getElementById("speedSlider");
 const speedValueBadge = document.getElementById("speedValueBadge");
+const customBgSwitch = document.getElementById("customBgSwitch");
+const customBgUrlInput = document.getElementById("customBgUrlInput");
+const customBgFileInput = document.getElementById("customBgFileInput");
+const clearBgBtn = document.getElementById("clearBgBtn");
+const customTabTitleInput = document.getElementById("customTabTitleInput");
+const customTabIconInput = document.getElementById("customTabIconInput");
+const customTabIconFileInput = document.getElementById("customTabIconFileInput");
+const resetTabBtn = document.getElementById("resetTabBtn");
 const applyReloadBtn = document.getElementById("applyReloadBtn");
 const openGithubBtn = document.getElementById("openGithubBtn");
 const openTiktokBtn = document.getElementById("openTiktokBtn");
@@ -55,20 +71,36 @@ function syncUI() {
 
   setSwitchUI(accentSwitch, state.accentEnabled);
   setSwitchUI(followBounceSwitch, state.followBounce);
+  setSwitchUI(searchBounceSwitch, state.searchBounce);
   setSwitchUI(autoScrollSwitch, state.autoScroll);
   setSwitchUI(dockHiddenSwitch, state.dockHidden);
+  setSwitchUI(hideVideoMetaSwitch, state.hideVideoMeta);
   setSwitchUI(cleanViewSwitch, state.cleanView);
   setSwitchUI(cinemaModeSwitch, state.cinemaMode);
   setSwitchUI(makeVideoBiggerSwitch, state.makeVideoBigger);
-  setSwitchUI(fakeVerifySwitch, state.fakeVerification);
+  setSwitchUI(customBgSwitch, state.customBgEnabled);
 
   editModeBtn.textContent = state.editMode
-    ? "edit UI (right now turn on)"
-    : "edit UI (right now turn off)";
+    ? "edit UI (currently on)"
+    : "edit UI (currently off)";
+
+  removeModeBtn.textContent = state.removeMode
+    ? "remove elements mode (currently on)"
+    : "remove elements mode (currently off)";
 
   const spd = parseFloat(state.playbackSpeed) || 1;
   speedSlider.value = String(spd);
   speedValueBadge.textContent = `${spd}x`;
+
+  if (document.activeElement !== customBgUrlInput) {
+    customBgUrlInput.value = state.customBgUrl || "";
+  }
+  if (document.activeElement !== customTabTitleInput) {
+    customTabTitleInput.value = state.customTabTitle || "";
+  }
+  if (document.activeElement !== customTabIconInput) {
+    customTabIconInput.value = state.customTabIcon || "";
+  }
 }
 
 function broadcast(type, payload) {
@@ -104,16 +136,26 @@ accentSwitch.addEventListener("click", () => {
 });
 
 editModeBtn.addEventListener("click", () => {
-  saveAndSend({ editMode: !state.editMode });
+  const next = !state.editMode;
+  saveAndSend({ editMode: next, removeMode: next ? false : state.removeMode });
+});
+
+removeModeBtn.addEventListener("click", () => {
+  const next = !state.removeMode;
+  saveAndSend({ removeMode: next, editMode: next ? false : state.editMode });
 });
 
 resetPosBtn.addEventListener("click", () => {
-  chrome.storage.local.set({ buttonPositions: {} });
+  chrome.storage.local.set({ buttonPositions: {}, removedSelectors: [] });
   broadcast("RESET_KEROTOK_POS", {});
 });
 
 followBounceSwitch.addEventListener("click", () => {
   saveAndSend({ followBounce: !state.followBounce });
+});
+
+searchBounceSwitch.addEventListener("click", () => {
+  saveAndSend({ searchBounce: !state.searchBounce });
 });
 
 autoScrollSwitch.addEventListener("click", () => {
@@ -122,6 +164,10 @@ autoScrollSwitch.addEventListener("click", () => {
 
 dockHiddenSwitch.addEventListener("click", () => {
   saveAndSend({ dockHidden: !state.dockHidden });
+});
+
+hideVideoMetaSwitch.addEventListener("click", () => {
+  saveAndSend({ hideVideoMeta: !state.hideVideoMeta });
 });
 
 cleanViewSwitch.addEventListener("click", () => {
@@ -136,13 +182,55 @@ makeVideoBiggerSwitch.addEventListener("click", () => {
   saveAndSend({ makeVideoBigger: !state.makeVideoBigger });
 });
 
-fakeVerifySwitch.addEventListener("click", () => {
-  saveAndSend({ fakeVerification: !state.fakeVerification });
-});
-
 speedSlider.addEventListener("input", (e) => {
   const nextSpeed = parseFloat(e.target.value) || 1;
   saveAndSend({ playbackSpeed: nextSpeed });
+});
+
+customBgSwitch.addEventListener("click", () => {
+  saveAndSend({ customBgEnabled: !state.customBgEnabled });
+});
+
+customBgUrlInput.addEventListener("input", (e) => {
+  const val = e.target.value.trim();
+  saveAndSend({ customBgUrl: val, customBgEnabled: Boolean(val) });
+});
+
+customBgFileInput.addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const dataUrl = String(reader.result || "");
+    saveAndSend({ customBgUrl: dataUrl, customBgEnabled: true });
+  };
+  reader.readAsDataURL(file);
+});
+
+clearBgBtn.addEventListener("click", () => {
+  saveAndSend({ customBgUrl: "", customBgEnabled: false });
+});
+
+customTabTitleInput.addEventListener("input", (e) => {
+  saveAndSend({ customTabTitle: e.target.value });
+});
+
+customTabIconInput.addEventListener("input", (e) => {
+  saveAndSend({ customTabIcon: e.target.value.trim() });
+});
+
+customTabIconFileInput.addEventListener("change", (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    saveAndSend({ customTabIcon: String(reader.result || "") });
+  };
+  reader.readAsDataURL(file);
+});
+
+resetTabBtn.addEventListener("click", () => {
+  saveAndSend({ customTabTitle: "", customTabIcon: "" });
 });
 
 applyReloadBtn.addEventListener("click", () => {

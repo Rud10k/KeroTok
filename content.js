@@ -1,22 +1,31 @@
 const DEFAULT_SETTINGS = {
   editMode: false,
+  removeMode: false,
   accentEnabled: false,
   accentColor: "#fe2c55",
   followBounce: true,
+  searchBounce: true,
+  noNumberRounding: false,
+  disableAnimations: false,
   autoScroll: false,
   playbackSpeed: 1,
   cleanView: false,
   cinemaMode: false,
   makeVideoBigger: false,
-  fakeVerification: false,
+  hideVideoMeta: false,
   dockHidden: false,
   hideLive: false,
   hideVideos: false,
   hidePhotos: false,
+  customBgEnabled: false,
+  customBgUrl: "",
+  customTabTitle: "",
+  customTabIcon: "",
   buttonPositions: {},
+  removedSelectors: [],
   remoteNotice: {
     active: false,
-    version: "3.4.0",
+    version: "3.4.1",
     title: "Time to Update KeroTok!",
     message: "A new version of KeroTok is available with improvements and bug fixes. Download the latest update and reload the extension.",
     url: "https://github.com/Rud10k/KeroTok/releases"
@@ -28,15 +37,17 @@ const REMOTE_UPDATE_URL = "https://raw.githubusercontent.com/Rud10k/KeroTok/main
 
 let settings = { ...DEFAULT_SETTINGS };
 let activeDrag = null;
+let hoveredRemoveEl = null;
+let originalTitle = "";
+let originalIcons = [];
+let clickTimes = [];
 
-const STICKERS = ["🔥", "😂", "❤️", "😭", "💀", "✨", "👏", "🫡", "💯", "🚀"];
-
-function ensureInterFontInPage() {
-  if (document.getElementById("kt-inter-font-link")) return;
+function ensureTikTokSansInPage() {
+  if (document.getElementById("kt-tiktok-sans-link")) return;
   const link = document.createElement("link");
-  link.id = "kt-inter-font-link";
+  link.id = "kt-tiktok-sans-link";
   link.rel = "stylesheet";
-  link.href = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+  link.href = "https://fonts.googleapis.com/css2?family=TikTok+Sans:opsz,wght@12..36,400;12..36,500;12..36,600;12..36,700;12..36,800&display=swap";
   (document.head || document.documentElement).appendChild(link);
 }
 
@@ -66,28 +77,8 @@ function isTimelineOrVolume(el) {
     meta.includes("progress") ||
     meta.includes("seek") ||
     meta.includes("volume") ||
-    meta.includes("mute") ||
-    meta.includes("gars")
+    meta.includes("mute")
   );
-}
-
-function applyFakeVerification() {
-  document.querySelectorAll(".kt-fake-verify-badge").forEach((b) => b.remove());
-  if (!settings.fakeVerification) return;
-
-  const targets = document.querySelectorAll(
-    '[data-e2e="browse-username"], [data-e2e="video-author-uniqueid"], [data-e2e="user-title"], h1[data-e2e="user-subtitle"], span[data-e2e="comment-username"]'
-  );
-
-  targets.forEach((el) => {
-    if (!el || el.closest("#kt-dock") || el.closest("#kt-update-backdrop")) return;
-    if (el.querySelector(".kt-fake-verify-badge")) return;
-    const badge = document.createElement("span");
-    badge.className = "kt-fake-verify-badge";
-    badge.title = "Verified (KeroTok Fake Verification)";
-    badge.textContent = "✓";
-    el.appendChild(badge);
-  });
 }
 
 function classifyFeedItems() {
@@ -123,6 +114,118 @@ function classifyFeedItems() {
   });
 }
 
+function applyCustomBackground() {
+  const root = document.documentElement;
+  const hasBg = Boolean(settings.customBgEnabled && settings.customBgUrl && settings.customBgUrl.trim());
+  root.classList.toggle("kt-custom-bg", hasBg);
+  if (hasBg) {
+    const safeUrl = settings.customBgUrl.trim().replace(/"/g, '%22');
+    root.style.setProperty("--kt-custom-bg", `url("${safeUrl}")`);
+  } else {
+    root.style.setProperty("--kt-custom-bg", "none");
+  }
+}
+
+function applyCustomTabBranding() {
+  if (!originalTitle && document.title) {
+    originalTitle = document.title;
+  }
+  const head = document.head || document.documentElement;
+  if (!originalIcons.length && head) {
+    const links = Array.from(head.querySelectorAll('link[rel*="icon" i]'));
+    originalIcons = links.map((l) => ({ rel: l.rel, href: l.href, type: l.type || "" }));
+  }
+
+  const desiredTitle = (settings.customTabTitle || "").trim();
+  if (desiredTitle) {
+    if (document.title !== desiredTitle) {
+      document.title = desiredTitle;
+    }
+  } else if (originalTitle && document.title !== originalTitle) {
+    document.title = originalTitle;
+  }
+
+  const desiredIcon = (settings.customTabIcon || "").trim();
+  if (head) {
+    let customIconLink = document.getElementById("kt-custom-favicon");
+    if (desiredIcon) {
+      head.querySelectorAll('link[rel*="icon" i]:not(#kt-custom-favicon)').forEach((l) => l.remove());
+      if (!customIconLink) {
+        customIconLink = document.createElement("link");
+        customIconLink.id = "kt-custom-favicon";
+        customIconLink.rel = "icon";
+        head.appendChild(customIconLink);
+      }
+      if (customIconLink.href !== desiredIcon) {
+        customIconLink.href = desiredIcon;
+      }
+    } else if (customIconLink) {
+      customIconLink.remove();
+      originalIcons.forEach((ic) => {
+        const l = document.createElement("link");
+        l.rel = ic.rel;
+        l.href = ic.href;
+        if (ic.type) l.type = ic.type;
+        head.appendChild(l);
+      });
+    }
+  }
+}
+
+function buildElementSelector(el) {
+  if (!el || el.nodeType !== 1) return "";
+  if (el.id && !el.id.startsWith("kt-")) {
+    return `#${CSS.escape(el.id)}`;
+  }
+  const e2e = el.getAttribute("data-e2e");
+  if (e2e) {
+    return `[data-e2e="${e2e.replace(/"/g, '\"')}"]`;
+  }
+  const parts = [];
+  let curr = el;
+  let depth = 0;
+  while (curr && curr.nodeType === 1 && curr !== document.body && depth < 5) {
+    let part = curr.tagName.toLowerCase();
+    if (curr.id && !curr.id.startsWith("kt-")) {
+      part += `#${CSS.escape(curr.id)}`;
+      parts.unshift(part);
+      break;
+    }
+    const parent = curr.parentElement;
+    if (parent) {
+      const siblings = Array.from(parent.children).filter((c) => c.tagName === curr.tagName);
+      if (siblings.length > 1) {
+        part += `:nth-of-type(${siblings.indexOf(curr) + 1})`;
+      }
+    }
+    parts.unshift(part);
+    curr = parent;
+    depth += 1;
+  }
+  return parts.join(" > ");
+}
+
+function applyRemovedElements() {
+  const list = Array.isArray(settings.removedSelectors) ? settings.removedSelectors : [];
+  if (!list.length) return;
+  list.forEach((sel) => {
+    if (!sel) return;
+    try {
+      document.querySelectorAll(sel).forEach((el) => {
+        if (!el.closest("#kt-dock") && !el.closest("#kt-update-backdrop")) {
+          el.classList.add("kt-user-removed");
+        }
+      });
+    } catch (_) {}
+  });
+}
+
+function restoreRemovedElements() {
+  document.querySelectorAll(".kt-user-removed").forEach((el) => {
+    el.classList.remove("kt-user-removed");
+  });
+}
+
 function applySettings(next) {
   settings = {
     ...settings,
@@ -141,22 +244,31 @@ function applySettings(next) {
   root.style.setProperty("--kt-accent-glow", hexToRgba(activeAccent, 0.45));
 
   root.classList.toggle("kt-edit-mode", Boolean(settings.editMode));
+  root.classList.toggle("kt-remove-mode", Boolean(settings.removeMode));
   root.classList.toggle("kt-clean-view", Boolean(settings.cleanView));
   root.classList.toggle("kt-cinema-mode", Boolean(settings.cinemaMode));
   root.classList.toggle("kt-big-video", Boolean(settings.makeVideoBigger));
+  root.classList.toggle("kt-hide-video-meta", Boolean(settings.hideVideoMeta));
   root.classList.toggle("kt-dock-hidden", Boolean(settings.dockHidden));
   root.classList.toggle("kt-hide-live", Boolean(settings.hideLive));
   root.classList.toggle("kt-hide-videos", Boolean(settings.hideVideos));
   root.classList.toggle("kt-hide-photos", Boolean(settings.hidePhotos));
 
+  if (!settings.removeMode && hoveredRemoveEl) {
+    hoveredRemoveEl.classList.remove("kt-removable-hover");
+    hoveredRemoveEl = null;
+  }
+
   if (!settings.editMode && activeDrag) {
     finishDrag(false);
   }
 
+  applyCustomBackground();
+  applyCustomTabBranding();
+  applyRemovedElements();
   classifyFeedItems();
   applyPlaybackSpeed();
   applyAccentToButtons(activeAccent);
-  applyFakeVerification();
   applySavedPositions();
   updateDockUI();
   renderUpdateModal();
@@ -185,19 +297,110 @@ function applyPlaybackSpeed() {
   });
 }
 
+function isTikTokRedColor(val) {
+  if (!val) return false;
+  const v = val.toLowerCase().replace(/\s+/g, "");
+  return (
+    v.includes("254,44,85") ||
+    v.includes("255,44,85") ||
+    v.includes("254,42,84") ||
+    v.includes("234,40,78") ||
+    v.includes("#fe2c55") ||
+    v.includes("#ff2c55")
+  );
+}
+
 function applyAccentToButtons(activeAccent) {
   const color = activeAccent || getEffectiveAccent(settings);
-  document.querySelectorAll("button").forEach((btn) => {
-    if (isTimelineOrVolume(btn)) return;
+  const enabled = settings.accentEnabled !== undefined ? Boolean(settings.accentEnabled) : true;
+
+  document.querySelectorAll(".kt-accent-bg-target, .kt-accent-text-target").forEach((el) => {
+    if (!enabled) {
+      el.classList.remove("kt-accent-bg-target", "kt-accent-text-target");
+      el.style.removeProperty("background-color");
+      el.style.removeProperty("border-color");
+      el.style.removeProperty("color");
+      el.style.removeProperty("fill");
+    }
+  });
+
+  if (!enabled) return;
+
+  const navRoots = document.querySelectorAll(
+    '[data-e2e="nav-side-bar"], div[class*="DivSideNavContainer"], div[class*="SideNav" i], aside, nav, header'
+  );
+  navRoots.forEach((nav) => {
+    nav.querySelectorAll('a[aria-current="page"], a[data-e2e="nav-foryou"], a[href="/"], a[href="/foryou"]').forEach((homeEl) => {
+      homeEl.classList.add("kt-accent-text-target");
+      homeEl.style.setProperty("color", color, "important");
+      homeEl.querySelectorAll("span, p, div, svg, path").forEach((child) => {
+        child.classList.add("kt-accent-text-target");
+        child.style.setProperty("color", color, "important");
+        if (child.tagName.toLowerCase() === "svg" || child.tagName.toLowerCase() === "path") {
+          child.style.setProperty("fill", color, "important");
+        }
+      });
+    });
+
+    nav.querySelectorAll("a, button, span, div, p, sup, svg, path").forEach((el) => {
+      const fillAttr = el.getAttribute && el.getAttribute("fill");
+      const strokeAttr = el.getAttribute && el.getAttribute("stroke");
+      if (isTikTokRedColor(fillAttr) || isTikTokRedColor(strokeAttr)) {
+        el.classList.add("kt-accent-text-target");
+        if (isTikTokRedColor(fillAttr)) el.style.setProperty("fill", color, "important");
+        if (isTikTokRedColor(strokeAttr)) el.style.setProperty("stroke", color, "important");
+        const row = el.closest("a, button");
+        if (row) {
+          row.classList.add("kt-accent-text-target");
+          row.style.setProperty("color", color, "important");
+          row.querySelectorAll("span, p, svg, path").forEach((tEl) => {
+            tEl.classList.add("kt-accent-text-target");
+            tEl.style.setProperty("color", color, "important");
+            if (tEl.tagName.toLowerCase() === "svg" || tEl.tagName.toLowerCase() === "path") {
+              tEl.style.setProperty("fill", color, "important");
+            }
+          });
+        }
+      }
+      const cs = window.getComputedStyle(el);
+      if (isTikTokRedColor(cs.backgroundColor)) {
+        el.classList.add("kt-accent-bg-target");
+        el.style.setProperty("background-color", color, "important");
+        el.style.setProperty("border-color", color, "important");
+      }
+      if (isTikTokRedColor(cs.color)) {
+        el.classList.add("kt-accent-text-target");
+        el.style.setProperty("color", color, "important");
+        const row = el.closest("a, button");
+        if (row) {
+          row.querySelectorAll("svg, path, span, p").forEach((sib) => {
+            sib.classList.add("kt-accent-text-target");
+            sib.style.setProperty("color", color, "important");
+            if (sib.tagName.toLowerCase() === "svg" || sib.tagName.toLowerCase() === "path") {
+              sib.style.setProperty("fill", color, "important");
+            }
+          });
+        }
+      }
+    });
+  });
+
+  document.querySelectorAll('button, [data-e2e="feed-follow"], div[class*="DivFollowIcon"]').forEach((btn) => {
+    if (isTimelineOrVolume(btn) || btn.closest("#kt-dock") || btn.closest("#kt-update-backdrop")) return;
     const e2e = (btn.getAttribute("data-e2e") || "").toLowerCase();
+    const aria = (btn.getAttribute("aria-label") || "").toLowerCase();
     const txt = (btn.innerText || "").trim().toLowerCase();
-    if (
+    const cs = window.getComputedStyle(btn);
+
+    const isFollowBtn =
       e2e.includes("follow") ||
+      aria.includes("follow") ||
       txt === "follow" ||
-      txt === "subscribe" ||
-      txt === "prenumeruoti" ||
-      txt === "sekti"
-    ) {
+      txt === "subscribe";
+
+    if (isFollowBtn || isTikTokRedColor(cs.backgroundColor)) {
+      btn.classList.add("kt-accent-bg-target");
+      btn.style.setProperty("background-color", color, "important");
       btn.style.setProperty("border-color", color, "important");
     }
   });
@@ -316,6 +519,25 @@ function finishDrag(shouldSave = true) {
 document.addEventListener(
   "pointermove",
   (e) => {
+    if (settings.removeMode) {
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      if (hoveredRemoveEl && hoveredRemoveEl !== target) {
+        hoveredRemoveEl.classList.remove("kt-removable-hover");
+        hoveredRemoveEl = null;
+      }
+      if (
+        target &&
+        target !== document.body &&
+        target !== document.documentElement &&
+        !target.closest("#kt-dock") &&
+        !target.closest("#kt-update-backdrop")
+      ) {
+        hoveredRemoveEl = target;
+        hoveredRemoveEl.classList.add("kt-removable-hover");
+      }
+      return;
+    }
+
     if (!activeDrag || !settings.editMode) return;
     const dx = Math.abs(e.clientX - activeDrag.startX);
     const dy = Math.abs(e.clientY - activeDrag.startY);
@@ -369,7 +591,9 @@ function applySavedPositions() {
 
 function resetButtonPositions() {
   settings.buttonPositions = {};
-  chrome.storage.local.set({ buttonPositions: {} });
+  settings.removedSelectors = [];
+  chrome.storage.local.set({ buttonPositions: {}, removedSelectors: [] });
+  restoreRemovedElements();
   document.querySelectorAll("button[data-kt-key]").forEach((btn) => {
     [
       "position",
@@ -385,12 +609,86 @@ function resetButtonPositions() {
   });
 }
 
+function spawnAccentHeart(x, y) {
+  const heart = document.createElement("div");
+  heart.className = "kt-accent-heart";
+  const rot = Math.round((Math.random() - 0.5) * 34);
+  heart.style.setProperty("--kt-rot", `${rot}deg`);
+  heart.style.left = `${x}px`;
+  heart.style.top = `${y}px`;
+  heart.innerHTML = `<svg viewBox="0 0 24 24" width="64" height="64" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+  document.body.appendChild(heart);
+  setTimeout(() => heart.remove(), 900);
+}
+
+function triggerSearchBounce() {
+  if (!settings.searchBounce) return;
+  setTimeout(() => {
+    const searchPanel =
+      document.querySelector('[data-e2e="search-box"]') ||
+      document.querySelector('[data-e2e="search-user-input"]')?.closest("form") ||
+      document.querySelector('div[class*="DivSearchBarContainer"]') ||
+      document.querySelector('div[class*="DivSearchDrawer"]') ||
+      document.querySelector('input[type="search"]')?.parentElement;
+    if (searchPanel) {
+      searchPanel.classList.remove("kt-search-bounce");
+      void searchPanel.offsetWidth;
+      searchPanel.classList.add("kt-search-bounce");
+      setTimeout(() => searchPanel.classList.remove("kt-search-bounce"), 520);
+    }
+  }, 40);
+}
+
 document.addEventListener(
   "click",
   (e) => {
-    if (!settings.followBounce || settings.editMode) return;
+    if (settings.removeMode) {
+      const target = e.target;
+      if (
+        target &&
+        target !== document.body &&
+        target !== document.documentElement &&
+        !target.closest("#kt-dock") &&
+        !target.closest("#kt-update-backdrop")
+      ) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        target.classList.remove("kt-removable-hover");
+        target.classList.add("kt-user-removed");
+        const sel = buildElementSelector(target);
+        if (sel) {
+          const updated = Array.from(new Set([...(settings.removedSelectors || []), sel]));
+          settings.removedSelectors = updated;
+          chrome.storage.local.set({ removedSelectors: updated });
+        }
+        hoveredRemoveEl = null;
+      }
+      return;
+    }
+
+    if (settings.editMode) return;
+
+    const searchTrigger = e.target.closest(
+      '[data-e2e="search-box"], [data-e2e="nav-search"], button[aria-label*="Search" i], input[type="search"], div[class*="DivSearchBar"]'
+    );
+    if (searchTrigger) {
+      triggerSearchBounce();
+    }
+
+    const videoArea = e.target.closest('video, div[class*="DivVideoContainer"], div[class*="DivPlayerContainer"], div[class*="DivBasicPlayerWrapper"]');
+    if (videoArea && !e.target.closest("button") && !e.target.closest("a") && !e.target.closest("#kt-dock")) {
+      const now = Date.now();
+      clickTimes = clickTimes.filter((t) => now - t < 420);
+      clickTimes.push(now);
+      if (clickTimes.length >= 2) {
+        spawnAccentHeart(e.clientX, e.clientY);
+      }
+    }
+
+    if (!settings.followBounce) return;
     const btn = e.target.closest("button");
-    if (!btn || isTimelineOrVolume(btn)) return;
+    if (!btn) return;
 
     const e2e = (btn.getAttribute("data-e2e") || "").toLowerCase();
     const txt = (btn.innerText || "").trim().toLowerCase();
@@ -399,9 +697,7 @@ document.addEventListener(
       txt === "follow" ||
       txt === "following" ||
       txt === "subscribe" ||
-      txt === "subscribed" ||
-      txt === "prenumeruoti" ||
-      txt === "sekti";
+      txt === "subscribed";
 
     if (isFollow) {
       btn.classList.remove("kt-follow-bounce");
@@ -463,7 +759,7 @@ async function downloadCurrentVideoNoWatermark() {
 
   if (!mediaUrl || mediaUrl.startsWith("blob:")) {
     alert(
-      "KeroTok: TikTok currently uses a stream (blob) source. If a direct MP4 URL is unavailable in the browser, use an external no-watermark API or tool."
+      "KeroTok: TikTok currently uses a stream (blob) source. If a direct MP4 URL is unavailable in the browser, use an external no-watermark tool."
     );
     return;
   }
@@ -490,59 +786,11 @@ async function downloadCurrentVideoNoWatermark() {
   }
 }
 
-function findCommentInput() {
-  return (
-    document.querySelector('[data-e2e="comment-input"] [contenteditable="true"]') ||
-    document.querySelector('[data-e2e="comment-input"] input') ||
-    document.querySelector('[contenteditable="true"][role="textbox"]') ||
-    document.querySelector('div[contenteditable="true"]')
-  );
-}
 
-function insertTextIntoComment(text) {
-  const input = findCommentInput();
-  if (!input) return false;
-  input.focus();
 
-  if (input.tagName === "INPUT" || input.tagName === "TEXTAREA") {
-    input.value = `${input.value || ""}${text}`;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  } else {
-    document.execCommand("insertText", false, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  }
-  return true;
-}
 
-function injectCommentBar() {
-  const input = findCommentInput();
-  if (!input) return;
 
-  const container =
-    input.closest('[data-e2e="comment-input"]') ||
-    input.parentElement?.parentElement ||
-    input.parentElement;
-  if (!container || container.querySelector("#kt-comment-bar")) return;
 
-  const bar = document.createElement("div");
-  bar.id = "kt-comment-bar";
-
-  STICKERS.forEach((sticker) => {
-    const sBtn = document.createElement("button");
-    sBtn.type = "button";
-    sBtn.className = "kt-sticker-btn";
-    sBtn.textContent = sticker;
-    sBtn.title = `Insert sticker ${sticker}`;
-    sBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      insertTextIntoComment(sticker);
-    });
-    bar.appendChild(sBtn);
-  });
-
-  container.appendChild(bar);
-}
 
 function createDock() {
   if (!document.body || document.getElementById("kt-dock")) return;
@@ -560,8 +808,30 @@ function createDock() {
   dragBtn.textContent = "UI Edit: OFF";
   dragBtn.addEventListener("click", () => {
     const next = !settings.editMode;
-    chrome.storage.local.set({ editMode: next });
-    applySettings({ editMode: next });
+    const patch = { editMode: next, removeMode: next ? false : settings.removeMode };
+    chrome.storage.local.set(patch);
+    applySettings(patch);
+  });
+
+  const remBtn = document.createElement("button");
+  remBtn.id = "kt-dock-remove";
+  remBtn.type = "button";
+  remBtn.textContent = "Remove UI: OFF";
+  remBtn.addEventListener("click", () => {
+    const next = !settings.removeMode;
+    const patch = { removeMode: next, editMode: next ? false : settings.editMode };
+    chrome.storage.local.set(patch);
+    applySettings(patch);
+  });
+
+  const metaBtn = document.createElement("button");
+  metaBtn.id = "kt-dock-meta";
+  metaBtn.type = "button";
+  metaBtn.textContent = "Hide Title/Desc";
+  metaBtn.addEventListener("click", () => {
+    const next = !settings.hideVideoMeta;
+    chrome.storage.local.set({ hideVideoMeta: next });
+    applySettings({ hideVideoMeta: next });
   });
 
   const liveBtn = document.createElement("button");
@@ -604,20 +874,10 @@ function createDock() {
     applySettings({ makeVideoBigger: next });
   });
 
-  const verifyBtn = document.createElement("button");
-  verifyBtn.id = "kt-dock-verify";
-  verifyBtn.type = "button";
-  verifyBtn.textContent = "Fake Verify: OFF";
-  verifyBtn.addEventListener("click", () => {
-    const next = !settings.fakeVerification;
-    chrome.storage.local.set({ fakeVerification: next });
-    applySettings({ fakeVerification: next });
-  });
-
   const dlBtn = document.createElement("button");
   dlBtn.type = "button";
   dlBtn.className = "kt-dl-btn";
-  dlBtn.title = "Download video without watermark (when direct stream is available)";
+  dlBtn.title = "Download video without watermark";
   dlBtn.textContent = "DL No WM";
   dlBtn.addEventListener("click", () => downloadCurrentVideoNoWatermark());
 
@@ -629,6 +889,26 @@ function createDock() {
     const next = !settings.autoScroll;
     chrome.storage.local.set({ autoScroll: next });
     applySettings({ autoScroll: next });
+  });
+
+  const exactNumBtn = document.createElement("button");
+  exactNumBtn.id = "kt-dock-exact-num";
+  exactNumBtn.type = "button";
+  exactNumBtn.textContent = "Exact Numbers: OFF";
+  exactNumBtn.addEventListener("click", () => {
+    const next = !settings.noNumberRounding;
+    chrome.storage.local.set({ noNumberRounding: next });
+    applySettings({ noNumberRounding: next });
+  });
+
+  const noAnimBtn = document.createElement("button");
+  noAnimBtn.id = "kt-dock-no-anim";
+  noAnimBtn.type = "button";
+  noAnimBtn.textContent = "No Animations: OFF";
+  noAnimBtn.addEventListener("click", () => {
+    const next = !settings.disableAnimations;
+    chrome.storage.local.set({ disableAnimations: next });
+    applySettings({ disableAnimations: next });
   });
 
   const cleanBtn = document.createElement("button");
@@ -671,7 +951,7 @@ function createDock() {
   const hideBtn = document.createElement("button");
   hideBtn.type = "button";
   hideBtn.className = "kt-hide-btn";
-  hideBtn.title = "Hide corner UI (bring back from KeroTok extension icon)";
+  hideBtn.title = "Hide corner UI";
   hideBtn.textContent = "Hide UI";
   hideBtn.addEventListener("click", () => {
     chrome.storage.local.set({ dockHidden: true });
@@ -680,13 +960,16 @@ function createDock() {
 
   dock.appendChild(brand);
   dock.appendChild(dragBtn);
+  dock.appendChild(remBtn);
+  dock.appendChild(metaBtn);
   dock.appendChild(liveBtn);
   dock.appendChild(vidBtn);
   dock.appendChild(photoBtn);
   dock.appendChild(bigVidBtn);
-  dock.appendChild(verifyBtn);
   dock.appendChild(dlBtn);
   dock.appendChild(autoBtn);
+  dock.appendChild(exactNumBtn);
+  dock.appendChild(noAnimBtn);
   dock.appendChild(cleanBtn);
   dock.appendChild(speedWrap);
   dock.appendChild(resetBtn);
@@ -697,12 +980,15 @@ function createDock() {
 
 function updateDockUI() {
   const dragBtn = document.getElementById("kt-dock-drag");
+  const remBtn = document.getElementById("kt-dock-remove");
+  const metaBtn = document.getElementById("kt-dock-meta");
   const liveBtn = document.getElementById("kt-dock-live");
   const vidBtn = document.getElementById("kt-dock-vid");
   const photoBtn = document.getElementById("kt-dock-photo");
   const bigVidBtn = document.getElementById("kt-dock-big-video");
-  const verifyBtn = document.getElementById("kt-dock-verify");
   const autoBtn = document.getElementById("kt-dock-auto");
+  const exactNumBtn = document.getElementById("kt-dock-exact-num");
+  const noAnimBtn = document.getElementById("kt-dock-no-anim");
   const cleanBtn = document.getElementById("kt-dock-clean");
   const speedSlider = document.getElementById("kt-dock-speed-slider");
   const speedLabel = document.getElementById("kt-dock-speed-label");
@@ -710,6 +996,14 @@ function updateDockUI() {
   if (dragBtn) {
     dragBtn.textContent = settings.editMode ? "UI Edit: ON" : "UI Edit: OFF";
     dragBtn.classList.toggle("active", Boolean(settings.editMode));
+  }
+  if (remBtn) {
+    remBtn.textContent = settings.removeMode ? "Remove UI: ON" : "Remove UI: OFF";
+    remBtn.classList.toggle("active", Boolean(settings.removeMode));
+  }
+  if (metaBtn) {
+    metaBtn.textContent = settings.hideVideoMeta ? "Title/Desc: Hidden" : "Hide Title/Desc";
+    metaBtn.classList.toggle("active", Boolean(settings.hideVideoMeta));
   }
   if (liveBtn) {
     liveBtn.textContent = settings.hideLive ? "LIVE: Hidden" : "Hide LIVE";
@@ -727,13 +1021,17 @@ function updateDockUI() {
     bigVidBtn.textContent = settings.makeVideoBigger ? "Bigger Video: ON" : "Bigger Video: OFF";
     bigVidBtn.classList.toggle("active", Boolean(settings.makeVideoBigger));
   }
-  if (verifyBtn) {
-    verifyBtn.textContent = settings.fakeVerification ? "Fake Verify: ON" : "Fake Verify: OFF";
-    verifyBtn.classList.toggle("active", Boolean(settings.fakeVerification));
-  }
   if (autoBtn) {
     autoBtn.textContent = settings.autoScroll ? "Auto Scroll: ON" : "Auto Scroll: OFF";
     autoBtn.classList.toggle("active", Boolean(settings.autoScroll));
+  }
+  if (exactNumBtn) {
+    exactNumBtn.textContent = settings.noNumberRounding ? "Exact Numbers: ON" : "Exact Numbers: OFF";
+    exactNumBtn.classList.toggle("active", Boolean(settings.noNumberRounding));
+  }
+  if (noAnimBtn) {
+    noAnimBtn.textContent = settings.disableAnimations ? "No Animations: ON" : "No Animations: OFF";
+    noAnimBtn.classList.toggle("active", Boolean(settings.disableAnimations));
   }
   if (cleanBtn) {
     cleanBtn.classList.toggle("active", Boolean(settings.cleanView));
@@ -827,24 +1125,25 @@ async function syncRemoteUpdateNotice() {
 }
 
 function initKeroTok() {
-  ensureInterFontInPage();
+  ensureTikTokSansInPage();
   chrome.storage.local.get(DEFAULT_SETTINGS, (items) => {
     applySettings(items);
     createDock();
+    ensureClock();
     registerDraggableButtons();
-    injectCommentBar();
     syncRemoteUpdateNotice();
   });
 
   if (document.body) {
     const observer = new MutationObserver(() => {
+      applyCustomTabBranding();
+      applyRemovedElements();
       classifyFeedItems();
       registerDraggableButtons();
       applyAccentToButtons();
       applyPlaybackSpeed();
-      applyFakeVerification();
-      injectCommentBar();
-    });
+      applyExactNumbers();
+      });
     observer.observe(document.body, { childList: true, subtree: true });
   }
 }
@@ -867,3 +1166,88 @@ if (document.readyState === "loading") {
 } else {
   initKeroTok();
 }
+
+
+function formatExactNumberStr(rawText) {
+  if (!rawText) return null;
+  const t = rawText.trim();
+  const m = t.match(/^(\d+(?:[.,]\d+)?)\s*(k|m|b|tūkst\.?|mln\.?|mlrd\.?)\+?$/i);
+  if (!m) return null;
+  const numPart = parseFloat(m[1].replace(",", "."));
+  if (Number.isNaN(numPart)) return null;
+  const suffix = m[2].toLowerCase();
+  let mult = 1;
+  if (suffix === "k" || suffix.startsWith("tūkst")) mult = 1000;
+  else if (suffix === "m" || suffix.startsWith("mln")) mult = 1000000;
+  else if (suffix === "b" || suffix.startsWith("mlrd")) mult = 1000000000;
+  const exact = Math.round(numPart * mult);
+  return exact.toLocaleString("en-US");
+}
+
+function applyExactNumbers() {
+  const enabled = Boolean(settings.noNumberRounding);
+  if (!enabled) {
+    document.querySelectorAll("[data-kt-orig-num]").forEach((el) => {
+      el.textContent = el.dataset.ktOrigNum;
+      delete el.dataset.ktOrigNum;
+    });
+    return;
+  }
+
+  const statSelectors = [
+    '[data-e2e="like-count"]',
+    '[data-e2e="comment-count"]',
+    '[data-e2e="share-count"]',
+    '[data-e2e="collect-count"]',
+    '[data-e2e="followers-count"]',
+    '[data-e2e="following-count"]',
+    '[data-e2e="likes-count"]',
+    'strong[data-e2e*="count" i]',
+    'span[data-e2e*="count" i]'
+  ];
+
+  document.querySelectorAll(statSelectors.join(",")).forEach((el) => {
+    if (el.closest("#kt-dock") || el.closest("#kt-clock") || el.closest("#kt-update-backdrop")) return;
+    if (el.children.length > 0) return;
+    if (!el.dataset.ktOrigNum) {
+      const exact = formatExactNumberStr(el.textContent);
+      if (exact) {
+        el.dataset.ktOrigNum = el.textContent;
+        el.textContent = exact;
+      }
+    }
+  });
+}
+
+function applyDisableAnimations() {
+  const disabled = Boolean(settings.disableAnimations);
+  document.documentElement.classList.toggle("kt-no-animations", disabled);
+  if (disabled) {
+    document.querySelectorAll(".kt-follow-bounce, .kt-search-bounce, .kt-accent-heart").forEach((el) => {
+      el.classList.remove("kt-follow-bounce", "kt-search-bounce");
+      if (el.classList.contains("kt-accent-heart")) el.remove();
+    });
+  }
+}
+
+
+function formatClockText() {
+  const now = new Date();
+  return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function ensureClock() {
+  if (!document.body) return;
+  let clock = document.getElementById("kt-clock");
+  if (!clock) {
+    clock = document.createElement("div");
+    clock.id = "kt-clock";
+    document.body.appendChild(clock);
+  }
+  clock.textContent = formatClockText();
+}
+
+setInterval(() => {
+  const clock = document.getElementById("kt-clock");
+  if (clock) clock.textContent = formatClockText();
+}, 1000);

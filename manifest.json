@@ -1,10 +1,17 @@
 {
   "manifest_version": 3,
   "name": "KeroTok",
-  "version": "3.4.0",
-  "description": "KeroTok 3.4.0 Beta with rainbow icon, Inter UI, make video bigger, fake verification, playback speed slider, and one-click reload.",
-  "permissions": ["storage", "downloads", "tabs"],
-  "host_permissions": ["*://*.tiktok.com/*", "*://raw.githubusercontent.com/*"],
+  "version": "3.4.7.0",
+  "description": "KTok 3.4.7 pre relise",
+  "permissions": [
+    "storage",
+    "downloads",
+    "tabs"
+  ],
+  "host_permissions": [
+    "*://*.tiktok.com/*",
+    "*://raw.githubusercontent.com/*"
+  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -12,7 +19,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "KeroTok 3.4.0 Beta",
+    "default_title": "KTok 3.4.7 pre relise",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -24,9 +31,15 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.tiktok.com/*"],
-      "css": ["kerotok.css"],
-      "js": ["content.js"],
+      "matches": [
+        "*://*.tiktok.com/*"
+      ],
+      "css": [
+        "kerotok.css"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ]

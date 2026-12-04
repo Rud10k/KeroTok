@@ -4,17 +4,17 @@
   <meta charset="UTF-8" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=TikTok+Sans:opsz,wght@12..36,400;12..36,500;12..36,600;12..36,700&display=swap" rel="stylesheet" />
   <style>
     :root {
       --kt-accent: #fe2c55;
     }
     * {
       box-sizing: border-box;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: 'TikTok Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     body {
-      width: 318px;
+      width: 326px;
       margin: 0;
       padding: 12px;
       background: #09090b;
@@ -44,7 +44,7 @@
     .header h1 {
       margin: 0;
       font-size: 16px;
-      font-weight: 500;
+      font-weight: 600;
       color: #f3f4f6;
     }
     .credit {
@@ -67,17 +67,18 @@
       justify-content: space-between;
       min-height: 34px;
       margin-bottom: 8px;
+      gap: 8px;
     }
     .row:last-child {
       margin-bottom: 0;
     }
     .label-lg {
-      font-size: 18px;
-      font-weight: 400;
+      font-size: 16px;
+      font-weight: 500;
       color: #e5e7eb;
     }
     .label {
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 400;
       color: #e5e7eb;
     }
@@ -115,6 +116,7 @@
       user-select: none;
       transition: background 0.2s ease;
       padding: 0 9px;
+      flex-shrink: 0;
     }
     .pill-switch.is-on {
       background: var(--kt-accent);
@@ -146,7 +148,7 @@
     .card-title-center {
       text-align: center;
       font-size: 14px;
-      font-weight: 400;
+      font-weight: 500;
       color: #e5e7eb;
       margin-bottom: 10px;
     }
@@ -157,7 +159,7 @@
       padding: 9px 14px;
       background: var(--kt-accent);
       color: #ffffff;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 500;
       cursor: pointer;
       margin-bottom: 8px;
@@ -168,6 +170,40 @@
     }
     .pill-btn:hover {
       opacity: 0.92;
+    }
+    .pill-btn.secondary {
+      background: #2c2c30;
+      color: #e5e7eb;
+    }
+    .text-input {
+      width: 100%;
+      background: #121214;
+      border: 1px solid #2e2e34;
+      border-radius: 10px;
+      padding: 8px 10px;
+      color: #f3f4f6;
+      font-size: 12.5px;
+      outline: none;
+      margin-bottom: 8px;
+    }
+    .text-input:focus {
+      border-color: var(--kt-accent);
+    }
+    .file-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .file-btn {
+      flex: 1;
+      border: 1px solid #2e2e34;
+      background: #252529;
+      color: #e5e7eb;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      text-align: center;
     }
     .speed-block {
       margin-top: 6px;
@@ -281,15 +317,23 @@
   </div>
 
   <div class="card">
-    <div class="card-title-center">draggable ui</div>
-    <button type="button" class="pill-btn" id="editModeBtn">edit UI (right now turn off)</button>
-    <button type="button" class="pill-btn" id="resetPosBtn">reset to normal</button>
+    <div class="card-title-center">UI studio</div>
+    <button type="button" class="pill-btn" id="editModeBtn">edit UI (currently off)</button>
+    <button type="button" class="pill-btn" id="removeModeBtn">remove elements mode (currently off)</button>
+    <button type="button" class="pill-btn secondary" id="resetPosBtn">reset positions & removed elements</button>
   </div>
 
   <div class="card">
     <div class="row">
       <span class="label">jumping follow animation</span>
       <div class="pill-switch is-on" id="followBounceSwitch" role="switch" aria-checked="true">
+        <span class="pill-knob"></span>
+        <span class="pill-text">on</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">search bounce animation</span>
+      <div class="pill-switch is-on" id="searchBounceSwitch" role="switch" aria-checked="true">
         <span class="pill-knob"></span>
         <span class="pill-text">on</span>
       </div>
@@ -307,6 +351,13 @@
     <div class="row">
       <span class="label">hide corner UI</span>
       <div class="pill-switch" id="dockHiddenSwitch" role="switch" aria-checked="false">
+        <span class="pill-knob"></span>
+        <span class="pill-text">off</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">hide creator name & description</span>
+      <div class="pill-switch" id="hideVideoMetaSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
       </div>
@@ -343,11 +394,28 @@
 
   <div class="card">
     <div class="row">
-      <span class="label">fake verification</span>
-      <div class="pill-switch" id="fakeVerifySwitch" role="switch" aria-checked="false">
+      <span class="label">custom feed background</span>
+      <div class="pill-switch" id="customBgSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
       </div>
+    </div>
+    <input type="text" id="customBgUrlInput" class="text-input" placeholder="Paste background image URL..." />
+    <div class="file-row">
+      <label class="file-btn" for="customBgFileInput">upload image</label>
+      <input type="file" id="customBgFileInput" accept="image/*" hidden />
+      <button type="button" class="file-btn" id="clearBgBtn">clear</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title-center">custom browser tab</div>
+    <input type="text" id="customTabTitleInput" class="text-input" placeholder="Custom tab title..." />
+    <input type="text" id="customTabIconInput" class="text-input" placeholder="Custom tab icon URL..." />
+    <div class="file-row">
+      <label class="file-btn" for="customTabIconFileInput">upload icon</label>
+      <input type="file" id="customTabIconFileInput" accept="image/*" hidden />
+      <button type="button" class="file-btn" id="resetTabBtn">reset tab</button>
     </div>
   </div>
 
@@ -358,7 +426,7 @@
     <button type="button" class="link-pill tiktok" id="openTiktokBtn">creator TikTok</button>
   </div>
 
-  <div class="version-footer">KeroTok 3.4.0 Beta</div>
+  <div class="version-footer">KTok 3.4.7 pre relise</div>
 
   <script src="popup.js"></script>
 </body>
