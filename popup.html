@@ -14,7 +14,7 @@
       font-family: 'TikTok Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
     body {
-      width: 326px;
+      width: 334px;
       margin: 0;
       padding: 12px;
       background: #09090b;
@@ -52,7 +52,7 @@
       right: 10px;
       bottom: 4px;
       font-size: 9px;
-      color: #4b5563;
+      color: #6b7280;
       font-weight: 500;
     }
     .card {
@@ -73,12 +73,12 @@
       margin-bottom: 0;
     }
     .label-lg {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 500;
       color: #e5e7eb;
     }
     .label {
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 400;
       color: #e5e7eb;
     }
@@ -147,8 +147,8 @@
     }
     .card-title-center {
       text-align: center;
-      font-size: 14px;
-      font-weight: 500;
+      font-size: 13.5px;
+      font-weight: 600;
       color: #e5e7eb;
       margin-bottom: 10px;
     }
@@ -174,6 +174,16 @@
     .pill-btn.secondary {
       background: #2c2c30;
       color: #e5e7eb;
+    }
+    .dl-row {
+      display: flex;
+      gap: 8px;
+    }
+    .dl-row .pill-btn {
+      margin-bottom: 0;
+      flex: 1;
+      font-size: 12.5px;
+      padding: 9px 10px;
     }
     .text-input {
       width: 100%;
@@ -251,8 +261,8 @@
       padding: 12px 16px;
       background: var(--kt-accent);
       color: #ffffff;
-      font-size: 15px;
-      font-weight: 500;
+      font-size: 14.5px;
+      font-weight: 600;
       cursor: pointer;
       margin: 2px 0 10px 0;
       transition: opacity 0.15s ease;
@@ -271,7 +281,7 @@
       flex: 1;
       border-radius: 999px;
       padding: 8px 10px;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       cursor: pointer;
       text-align: center;
@@ -288,8 +298,8 @@
     }
     .version-footer {
       text-align: center;
-      font-size: 13px;
-      font-weight: 500;
+      font-size: 12.5px;
+      font-weight: 600;
       color: #e5e7eb;
     }
   </style>
@@ -305,7 +315,7 @@
 
   <div class="card">
     <div class="row">
-      <span class="label-lg">accent color</span>
+      <span class="label-lg">Accent color</span>
       <div class="accent-controls">
         <input type="color" id="accentColorPicker" class="color-dot" value="#0088ff" title="Pick accent color" />
         <div class="pill-switch" id="accentSwitch" role="switch" aria-checked="false">
@@ -317,22 +327,68 @@
   </div>
 
   <div class="card">
-    <div class="card-title-center">UI studio</div>
-    <button type="button" class="pill-btn" id="editModeBtn">edit UI (currently off)</button>
-    <button type="button" class="pill-btn" id="removeModeBtn">remove elements mode (currently off)</button>
-    <button type="button" class="pill-btn secondary" id="resetPosBtn">reset positions & removed elements</button>
+    <div class="card-title-center">Downloads</div>
+    <div class="dl-row">
+      <button type="button" class="pill-btn" id="downloadVideoBtn">Video (No WM)</button>
+      <button type="button" class="pill-btn secondary" id="downloadAudioBtn">Audio (MP3)</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title-center">UI Studio</div>
+    <button type="button" class="pill-btn" id="editModeBtn">Edit UI (currently off)</button>
+    <button type="button" class="pill-btn" id="removeModeBtn">Remove elements mode (currently off)</button>
+    <button type="button" class="pill-btn secondary" id="resetPosBtn">Reset positions & removed elements</button>
   </div>
 
   <div class="card">
     <div class="row">
-      <span class="label">jumping follow animation</span>
+      <span class="label">Show corner clock</span>
+      <div class="pill-switch is-on" id="clockEnabledSwitch" role="switch" aria-checked="true">
+        <span class="pill-knob"></span>
+        <span class="pill-text">on</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Minimize corner UI to logo</span>
+      <div class="pill-switch" id="dockMinimizedSwitch" role="switch" aria-checked="false">
+        <span class="pill-knob"></span>
+        <span class="pill-text">off</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Hide corner UI completely</span>
+      <div class="pill-switch" id="dockHiddenSwitch" role="switch" aria-checked="false">
+        <span class="pill-knob"></span>
+        <span class="pill-text">off</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <span class="label">Prevent auto-pause on tab switch</span>
+      <div class="pill-switch" id="preventTabPauseSwitch" role="switch" aria-checked="false">
+        <span class="pill-knob"></span>
+        <span class="pill-text">off</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Headphone dynamic audio</span>
+      <div class="pill-switch" id="dynamicAudioSwitch" role="switch" aria-checked="false">
+        <span class="pill-knob"></span>
+        <span class="pill-text">off</span>
+      </div>
+    </div>
+    <div class="row">
+      <span class="label">Jumping follow animation</span>
       <div class="pill-switch is-on" id="followBounceSwitch" role="switch" aria-checked="true">
         <span class="pill-knob"></span>
         <span class="pill-text">on</span>
       </div>
     </div>
     <div class="row">
-      <span class="label">search bounce animation</span>
+      <span class="label">Search bounce animation</span>
       <div class="pill-switch is-on" id="searchBounceSwitch" role="switch" aria-checked="true">
         <span class="pill-knob"></span>
         <span class="pill-text">on</span>
@@ -342,42 +398,35 @@
 
   <div class="card">
     <div class="row">
-      <span class="label">auto video scroll</span>
+      <span class="label">Auto video scroll</span>
       <div class="pill-switch" id="autoScrollSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
       </div>
     </div>
     <div class="row">
-      <span class="label">hide corner UI</span>
-      <div class="pill-switch" id="dockHiddenSwitch" role="switch" aria-checked="false">
-        <span class="pill-knob"></span>
-        <span class="pill-text">off</span>
-      </div>
-    </div>
-    <div class="row">
-      <span class="label">hide creator name & description</span>
+      <span class="label">Hide creator name & description</span>
       <div class="pill-switch" id="hideVideoMetaSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
       </div>
     </div>
     <div class="row">
-      <span class="label">hide UI (dim sidebar)</span>
+      <span class="label">Hide UI (dim sidebar)</span>
       <div class="pill-switch" id="cleanViewSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
       </div>
     </div>
     <div class="row">
-      <span class="label">cinema video boost</span>
+      <span class="label">Cinema video boost</span>
       <div class="pill-switch" id="cinemaModeSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
       </div>
     </div>
     <div class="row">
-      <span class="label">make video bigger</span>
+      <span class="label">Make video bigger</span>
       <div class="pill-switch" id="makeVideoBiggerSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
@@ -385,7 +434,7 @@
     </div>
     <div class="speed-block">
       <div class="speed-top">
-        <span class="label">playback speed</span>
+        <span class="label">Playback speed</span>
         <span class="speed-badge" id="speedValueBadge">1x</span>
       </div>
       <input type="range" id="speedSlider" class="kt-slider" min="0.25" max="3" step="0.25" value="1" />
@@ -394,7 +443,7 @@
 
   <div class="card">
     <div class="row">
-      <span class="label">custom feed background</span>
+      <span class="label">Custom feed background</span>
       <div class="pill-switch" id="customBgSwitch" role="switch" aria-checked="false">
         <span class="pill-knob"></span>
         <span class="pill-text">off</span>
@@ -402,31 +451,31 @@
     </div>
     <input type="text" id="customBgUrlInput" class="text-input" placeholder="Paste background image URL..." />
     <div class="file-row">
-      <label class="file-btn" for="customBgFileInput">upload image</label>
+      <label class="file-btn" for="customBgFileInput">Upload image</label>
       <input type="file" id="customBgFileInput" accept="image/*" hidden />
-      <button type="button" class="file-btn" id="clearBgBtn">clear</button>
+      <button type="button" class="file-btn" id="clearBgBtn">Clear</button>
     </div>
   </div>
 
   <div class="card">
-    <div class="card-title-center">custom browser tab</div>
+    <div class="card-title-center">Custom browser tab</div>
     <input type="text" id="customTabTitleInput" class="text-input" placeholder="Custom tab title..." />
     <input type="text" id="customTabIconInput" class="text-input" placeholder="Custom tab icon URL..." />
     <div class="file-row">
-      <label class="file-btn" for="customTabIconFileInput">upload icon</label>
+      <label class="file-btn" for="customTabIconFileInput">Upload icon</label>
       <input type="file" id="customTabIconFileInput" accept="image/*" hidden />
-      <button type="button" class="file-btn" id="resetTabBtn">reset tab</button>
+      <button type="button" class="file-btn" id="resetTabBtn">Reset tab</button>
     </div>
   </div>
 
-  <button type="button" class="apply-btn" id="applyReloadBtn">apply (reload page)</button>
+  <button type="button" class="apply-btn" id="applyReloadBtn">Apply (reload page)</button>
 
   <div class="bottom-links">
-    <button type="button" class="link-pill github" id="openGithubBtn">project github</button>
-    <button type="button" class="link-pill tiktok" id="openTiktokBtn">creator TikTok</button>
+    <button type="button" class="link-pill github" id="openGithubBtn">Project GitHub</button>
+    <button type="button" class="link-pill tiktok" id="openTiktokBtn">Creator TikTok</button>
   </div>
 
-  <div class="version-footer">KTok 3.4.9beta</div>
+  <div class="version-footer">KeroTok 3.5.0</div>
 
   <script src="popup.js"></script>
 </body>

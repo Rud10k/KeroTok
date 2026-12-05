@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "KeroTok",
-  "version": "3.4.9.0",
-  "description": "KTok 3.4.9beta",
+  "version": "3.5.0",
+  "version_name": "3.5.0",
+  "description": "KeroTok 3.5.0",
   "permissions": [
     "storage",
     "downloads",
@@ -19,7 +20,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "KTok 3.4.9beta",
+    "default_title": "KeroTok 3.5.0",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -42,6 +43,5 @@
       ],
       "run_at": "document_idle"
     }
-  ],
-  "version_name": "3.4.9beta"
+  ]
 }

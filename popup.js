@@ -12,6 +12,10 @@ const DEFAULT_SETTINGS = {
   makeVideoBigger: false,
   hideVideoMeta: false,
   dockHidden: false,
+  dockMinimized: false,
+  clockEnabled: true,
+  preventTabPause: false,
+  dynamicAudio: false,
   hideLive: false,
   hideVideos: false,
   hidePhotos: false,
@@ -26,13 +30,19 @@ const TIKTOK_URL = "https://www.tiktok.com/@rudolf_the_tiktoker";
 
 const accentColorPicker = document.getElementById("accentColorPicker");
 const accentSwitch = document.getElementById("accentSwitch");
+const downloadVideoBtn = document.getElementById("downloadVideoBtn");
+const downloadAudioBtn = document.getElementById("downloadAudioBtn");
 const editModeBtn = document.getElementById("editModeBtn");
 const removeModeBtn = document.getElementById("removeModeBtn");
 const resetPosBtn = document.getElementById("resetPosBtn");
+const clockEnabledSwitch = document.getElementById("clockEnabledSwitch");
+const dockMinimizedSwitch = document.getElementById("dockMinimizedSwitch");
+const dockHiddenSwitch = document.getElementById("dockHiddenSwitch");
+const preventTabPauseSwitch = document.getElementById("preventTabPauseSwitch");
+const dynamicAudioSwitch = document.getElementById("dynamicAudioSwitch");
 const followBounceSwitch = document.getElementById("followBounceSwitch");
 const searchBounceSwitch = document.getElementById("searchBounceSwitch");
 const autoScrollSwitch = document.getElementById("autoScrollSwitch");
-const dockHiddenSwitch = document.getElementById("dockHiddenSwitch");
 const hideVideoMetaSwitch = document.getElementById("hideVideoMetaSwitch");
 const cleanViewSwitch = document.getElementById("cleanViewSwitch");
 const cinemaModeSwitch = document.getElementById("cinemaModeSwitch");
@@ -70,10 +80,14 @@ function syncUI() {
   accentColorPicker.value = state.accentColor || "#0088ff";
 
   setSwitchUI(accentSwitch, state.accentEnabled);
+  setSwitchUI(clockEnabledSwitch, state.clockEnabled);
+  setSwitchUI(dockMinimizedSwitch, state.dockMinimized);
+  setSwitchUI(dockHiddenSwitch, state.dockHidden);
+  setSwitchUI(preventTabPauseSwitch, state.preventTabPause);
+  setSwitchUI(dynamicAudioSwitch, state.dynamicAudio);
   setSwitchUI(followBounceSwitch, state.followBounce);
   setSwitchUI(searchBounceSwitch, state.searchBounce);
   setSwitchUI(autoScrollSwitch, state.autoScroll);
-  setSwitchUI(dockHiddenSwitch, state.dockHidden);
   setSwitchUI(hideVideoMetaSwitch, state.hideVideoMeta);
   setSwitchUI(cleanViewSwitch, state.cleanView);
   setSwitchUI(cinemaModeSwitch, state.cinemaMode);
@@ -81,12 +95,12 @@ function syncUI() {
   setSwitchUI(customBgSwitch, state.customBgEnabled);
 
   editModeBtn.textContent = state.editMode
-    ? "edit UI (currently on)"
-    : "edit UI (currently off)";
+    ? "Edit UI (currently on)"
+    : "Edit UI (currently off)";
 
   removeModeBtn.textContent = state.removeMode
-    ? "remove elements mode (currently on)"
-    : "remove elements mode (currently off)";
+    ? "Remove elements mode (currently on)"
+    : "Remove elements mode (currently off)";
 
   const spd = parseFloat(state.playbackSpeed) || 1;
   speedSlider.value = String(spd);
@@ -135,6 +149,14 @@ accentSwitch.addEventListener("click", () => {
   saveAndSend({ accentEnabled: !state.accentEnabled });
 });
 
+downloadVideoBtn.addEventListener("click", () => {
+  broadcast("TRIGGER_DL_NO_WM", {});
+});
+
+downloadAudioBtn.addEventListener("click", () => {
+  broadcast("TRIGGER_DL_AUDIO_MP3", {});
+});
+
 editModeBtn.addEventListener("click", () => {
   const next = !state.editMode;
   saveAndSend({ editMode: next, removeMode: next ? false : state.removeMode });
@@ -150,6 +172,26 @@ resetPosBtn.addEventListener("click", () => {
   broadcast("RESET_KEROTOK_POS", {});
 });
 
+clockEnabledSwitch.addEventListener("click", () => {
+  saveAndSend({ clockEnabled: !state.clockEnabled });
+});
+
+dockMinimizedSwitch.addEventListener("click", () => {
+  saveAndSend({ dockMinimized: !state.dockMinimized });
+});
+
+dockHiddenSwitch.addEventListener("click", () => {
+  saveAndSend({ dockHidden: !state.dockHidden });
+});
+
+preventTabPauseSwitch.addEventListener("click", () => {
+  saveAndSend({ preventTabPause: !state.preventTabPause });
+});
+
+dynamicAudioSwitch.addEventListener("click", () => {
+  saveAndSend({ dynamicAudio: !state.dynamicAudio });
+});
+
 followBounceSwitch.addEventListener("click", () => {
   saveAndSend({ followBounce: !state.followBounce });
 });
@@ -160,10 +202,6 @@ searchBounceSwitch.addEventListener("click", () => {
 
 autoScrollSwitch.addEventListener("click", () => {
   saveAndSend({ autoScroll: !state.autoScroll });
-});
-
-dockHiddenSwitch.addEventListener("click", () => {
-  saveAndSend({ dockHidden: !state.dockHidden });
 });
 
 hideVideoMetaSwitch.addEventListener("click", () => {
