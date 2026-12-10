@@ -1,6 +1,6 @@
 just tiktok mod for chrome 
 
-**the beta test,I not answer if you get banned in tiktok for using us, trust you doesn't get banned because using us**
+**the beta test,I not answer if you get banned in tiktok for using us, trust me, you doesn't get banned because using us**
 
 
 you can be first beta tester that's try this mod
