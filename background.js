@@ -24,11 +24,22 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then((res) => res.json())
       .then((json) => {
         if (json && json.code === 0 && json.data) {
+          const d = json.data;
+          const authorObj = d.author || {};
           sendResponse({
             ok: true,
-            videoUrl: json.data.hdplay || json.data.play || "",
-            audioUrl: json.data.music || (json.data.music_info && json.data.music_info.play) || "",
-            title: json.data.title || "kerotok_video"
+            videoUrl: d.hdplay || d.play || "",
+            audioUrl: d.music || (d.music_info && d.music_info.play) || "",
+            title: d.title || "",
+            region: d.region || d.location_created || "",
+            createTime: d.create_time || 0,
+            playCount: d.play_count ?? null,
+            diggCount: d.digg_count ?? null,
+            commentCount: d.comment_count ?? null,
+            shareCount: d.share_count ?? null,
+            duration: d.duration || 0,
+            authorUniqueId: authorObj.unique_id || "",
+            authorNickname: authorObj.nickname || ""
           });
         } else {
           sendResponse({ ok: false, error: "Could not resolve clean media URL." });
