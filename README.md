@@ -18,6 +18,7 @@ more coming soon
 i always want to create my TikTok mod and fonaly I created a chrome plugin that's open sorce and free to use to every one!
 
 we finally get our website! [KeroTok website](https://kerotok.github.io/)
+
  [our politic and ToS](https://kerotok.github.io/#terms)
 
 
