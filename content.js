@@ -17,7 +17,8 @@ const DEFAULT_SETTINGS = {
   hideVideoMeta: false,
   dockHidden: false,
   dockMinimized: false,
-  minimizedDockPos: null,
+  dockPos: null,
+  dockGroups: { playback: true },
   clockEnabled: true,
   preventTabPause: false,
   dynamicAudio: false,
@@ -32,7 +33,7 @@ const DEFAULT_SETTINGS = {
   removedSelectors: [],
   remoteNotice: {
     active: false,
-    version: "3.5.3",
+    version: "3.6.0",
     title: "Time to Update KeroTok!",
     message: "A new version of KeroTok is available with improvements and bug fixes. Download the latest update and reload the extension.",
     url: "https://github.com/Rud10k/KeroTok/releases"
@@ -50,15 +51,6 @@ let originalIcons = [];
 let clickTimes = [];
 let audioCtx = null;
 const connectedAudioVideos = new WeakSet();
-
-function ensureTikTokSansInPage() {
-  if (document.getElementById("kt-tiktok-sans-link")) return;
-  const link = document.createElement("link");
-  link.id = "kt-tiktok-sans-link";
-  link.rel = "stylesheet";
-  link.href = "https://fonts.googleapis.com/css2?family=TikTok+Sans:opsz,wght@12..36,400;12..36,500;12..36,600;12..36,700;12..36,800&display=swap";
-  (document.head || document.documentElement).appendChild(link);
-}
 
 function getEffectiveAccent(cfg) {
   const isEnabled = cfg.accentEnabled !== undefined ? Boolean(cfg.accentEnabled) : true;
@@ -384,6 +376,7 @@ function applySettings(next) {
   applyAccentToButtons(activeAccent);
   applySavedPositions();
   syncCommentsVisibility();
+  syncPageTheme();
   updateDockUI();
   renderUpdateModal();
 }
@@ -663,7 +656,8 @@ document.addEventListener(
         target !== document.documentElement &&
         !target.closest("#kt-dock") &&
         !target.closest("#kt-update-backdrop") &&
-        !target.closest("#kt-badge-toast-container")
+        !target.closest("#kt-badge-toast-container") &&
+        !target.closest(".kt-own")
       ) {
         hoveredRemoveEl = target;
         hoveredRemoveEl.classList.add("kt-removable-hover");
@@ -725,8 +719,7 @@ function applySavedPositions() {
 function resetButtonPositions() {
   settings.buttonPositions = {};
   settings.removedSelectors = [];
-  settings.minimizedDockPos = null;
-  chrome.storage.local.set({ buttonPositions: {}, removedSelectors: [], minimizedDockPos: null });
+  chrome.storage.local.set({ buttonPositions: {}, removedSelectors: [] });
   updateDockUI();
   restoreRemovedElements();
   document.querySelectorAll("button[data-kt-key]").forEach((btn) => {
@@ -785,7 +778,8 @@ document.addEventListener(
         target !== document.documentElement &&
         !target.closest("#kt-dock") &&
         !target.closest("#kt-update-backdrop") &&
-        !target.closest("#kt-badge-toast-container")
+        !target.closest("#kt-badge-toast-container") &&
+        !target.closest(".kt-own")
       ) {
         e.preventDefault();
         e.stopPropagation();
@@ -897,8 +891,8 @@ function extractDirectBrowserMediaUrl(videoEl) {
 
 function showQuickStatusToast(title, subtitle) {
   showSystemToast({
-    type: "owner",
-    tag: "KeroTok",
+    type: "info",
+    tag: "",
     label: title,
     reason: subtitle
   });
@@ -926,9 +920,9 @@ async function triggerBrowserDownload(mediaUrl, filename) {
   }
 }
 
-async function downloadCurrentVideoNoWatermark() {
+async function downloadCurrentVideoNoWatermark(overrideUrl) {
   const videoEl = pickActiveVideoElement();
-  const postUrl = findCurrentTikTokPostUrl(videoEl);
+  const postUrl = overrideUrl || findCurrentTikTokPostUrl(videoEl);
   showQuickStatusToast("Downloading video", "Fetching clean video without watermark...");
 
   chrome.runtime.sendMessage({ type: "RESOLVE_TIKTOK_MEDIA", pageUrl: postUrl }, async (resp) => {
@@ -946,9 +940,9 @@ async function downloadCurrentVideoNoWatermark() {
   });
 }
 
-async function downloadCurrentAudioMp3() {
+async function downloadCurrentAudioMp3(overrideUrl) {
   const videoEl = pickActiveVideoElement();
-  const postUrl = findCurrentTikTokPostUrl(videoEl);
+  const postUrl = overrideUrl || findCurrentTikTokPostUrl(videoEl);
   showQuickStatusToast("Downloading audio", "Extracting audio track as MP3...");
 
   chrome.runtime.sendMessage({ type: "RESOLVE_TIKTOK_MEDIA", pageUrl: postUrl }, async (resp) => {
@@ -962,293 +956,659 @@ async function downloadCurrentAudioMp3() {
 }
 
 /* Corner Control Dock */
+/* Floating control panel: left side, draggable, 30% opacity until hovered */
+const KT_PANEL_DEFAULT_POS = { left: 16, top: 96 };
+const ktUI = { switches: {}, groups: {}, inputs: {}, valueEls: {} };
+
+function ktEl(tag, props, children) {
+  const el = document.createElement(tag);
+  Object.keys(props || {}).forEach((k) => {
+    if (k === "class") el.className = props[k];
+    else if (k === "text") el.textContent = props[k];
+    else el.setAttribute(k, props[k]);
+  });
+  (children || []).forEach((c) => c && el.appendChild(c));
+  return el;
+}
+
+function ktIcon(d, size) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("width", String(size || 16));
+  svg.setAttribute("height", String(size || 16));
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  p.setAttribute("d", d);
+  svg.appendChild(p);
+  return svg;
+}
+
+function ktSave(patch) {
+  chrome.storage.local.set(patch);
+  applySettings(patch);
+}
+
+function ktIsOn(key) {
+  return key === "clockEnabled" ? settings.clockEnabled !== false : Boolean(settings[key]);
+}
+
+function ktToggleRow(key, label) {
+  const sw = ktEl("div", { class: "kt-switch", role: "switch", tabindex: "0", "aria-checked": "false", "aria-label": label });
+  const flip = () => {
+    const next = !ktIsOn(key);
+    const patch = { [key]: next };
+    if (key === "editMode" && next) patch.removeMode = false;
+    if (key === "removeMode" && next) patch.editMode = false;
+    ktSave(patch);
+  };
+  const row = ktEl("div", { class: "kt-row" }, [ktEl("span", { class: "kt-label", text: label }), sw]);
+  row.addEventListener("click", flip);
+  sw.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      flip();
+    }
+  });
+  ktUI.switches[key] = sw;
+  return row;
+}
+
+function ktHint(text) {
+  return ktEl("p", { class: "kt-hint", text });
+}
+
+function ktTextInput(key, placeholder, onValue) {
+  const input = ktEl("input", { class: "kt-input", type: "text", placeholder, spellcheck: "false", autocomplete: "off" });
+  input.addEventListener("input", () => onValue(input.value.trim(), input.value));
+  ktUI.inputs[key] = input;
+  return input;
+}
+
+function ktPickImage(file, maxSide, mime) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve("");
+    reader.onload = () => {
+      const raw = String(reader.result || "");
+      const img = new Image();
+      img.onerror = () => resolve(raw.length < 1500000 ? raw : "");
+      img.onload = () => {
+        try {
+          const s = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(img.width * s));
+          c.height = Math.max(1, Math.round(img.height * s));
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL(mime, 0.85));
+        } catch (_) {
+          resolve(raw.length < 1500000 ? raw : "");
+        }
+      };
+      img.src = raw;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function ktUploadButton(label, maxSide, mime, onDone) {
+  const input = ktEl("input", { type: "file", accept: "image/*", hidden: "" });
+  input.addEventListener("change", async () => {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+    const url = await ktPickImage(file, maxSide, mime);
+    if (url) onDone(url);
+    else showQuickStatusToast("Upload failed", "Try a smaller image.");
+  });
+  const btn = ktEl("button", { class: "kt-btn kt-sm", type: "button", text: label });
+  btn.addEventListener("click", () => input.click());
+  return [btn, input];
+}
+
+function ktGroup(id, title, children) {
+  const head = ktEl("button", { class: "kt-group-head", type: "button", "aria-expanded": "false" }, [
+    ktEl("span", { text: title }),
+    ktIcon("M6 9l6 6 6-6", 16)
+  ]);
+  const body = ktEl("div", { class: "kt-group-body" }, children);
+  const group = ktEl("div", { class: "kt-group" }, [head, body]);
+  head.addEventListener("click", () => {
+    const g = { ...(settings.dockGroups || {}) };
+    g[id] = !g[id];
+    ktSave({ dockGroups: g });
+  });
+  ktUI.groups[id] = group;
+  return group;
+}
+
+function ktPlaceDock() {
+  const dock = document.getElementById("kt-dock");
+  if (!dock || settings.dockHidden) return;
+  const p = settings.dockPos && typeof settings.dockPos.left === "number" && typeof settings.dockPos.top === "number"
+    ? settings.dockPos
+    : KT_PANEL_DEFAULT_POS;
+  const maxLeft = Math.max(8, window.innerWidth - dock.offsetWidth - 8);
+  const maxTop = Math.max(8, window.innerHeight - dock.offsetHeight - 8);
+  dock.style.setProperty("left", `${Math.min(maxLeft, Math.max(8, Math.round(p.left)))}px`, "important");
+  dock.style.setProperty("top", `${Math.min(maxTop, Math.max(8, Math.round(p.top)))}px`, "important");
+}
+
+function ktAttachDrag(handle, dock, onTap) {
+  let st = null;
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || e.target.closest(".kt-icon-btn")) return;
+    const r = dock.getBoundingClientRect();
+    st = { id: e.pointerId, x: e.clientX, y: e.clientY, l: r.left, t: r.top, moved: false };
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  handle.addEventListener("pointermove", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x;
+    const dy = e.clientY - st.y;
+    if (!st.moved && Math.hypot(dx, dy) < 4) return;
+    st.moved = true;
+    dock.classList.add("kt-dragging");
+    settings.dockPos = { left: st.l + dx, top: st.t + dy };
+    ktPlaceDock();
+  });
+  const end = (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const moved = st.moved;
+    try { handle.releasePointerCapture(st.id); } catch (_) {}
+    st = null;
+    dock.classList.remove("kt-dragging");
+    if (moved) {
+      const r = dock.getBoundingClientRect();
+      const pos = { left: Math.round(r.left), top: Math.round(r.top) };
+      settings.dockPos = pos;
+      chrome.storage.local.set({ dockPos: pos });
+    } else if (onTap && e.type === "pointerup") {
+      onTap();
+    }
+  };
+  handle.addEventListener("pointerup", end);
+  handle.addEventListener("pointercancel", end);
+}
+
 function createDock() {
   if (!document.body || document.getElementById("kt-dock")) return;
 
-  const dock = document.createElement("div");
-  dock.id = "kt-dock";
+  const dock = ktEl("div", { id: "kt-dock" });
+  ["keydown", "keyup", "keypress"].forEach((t) => dock.addEventListener(t, (e) => e.stopPropagation()));
 
-  const logoBtn = document.createElement("button");
-  logoBtn.id = "kt-dock-logo-btn";
-  logoBtn.type = "button";
-  logoBtn.title = "Expand KeroTok controls";
-  logoBtn.innerHTML = `<img src="${KT_LOGO_DATA_URI}" alt="KeroTok" />`;
-  let dockDragState = null;
-  let suppressDockExpandClick = false;
+  /* minimized logo */
+  const logoBtn = ktEl("button", { id: "kt-dock-logo-btn", type: "button", title: "Open KeroTok" });
+  const logoImg = ktEl("img", { alt: "KeroTok" });
+  logoImg.src = KT_LOGO_DATA_URI;
+  logoBtn.appendChild(logoImg);
+  ktAttachDrag(logoBtn, dock, () => ktSave({ dockMinimized: false }));
 
-  logoBtn.addEventListener("pointerdown", (e) => {
-    if (!settings.dockMinimized || e.button !== 0) return;
-    const rect = dock.getBoundingClientRect();
-    dockDragState = {
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      origLeft: rect.left,
-      origTop: rect.top,
-      moved: false
-    };
-    try {
-      logoBtn.setPointerCapture(e.pointerId);
-    } catch (_) {}
+  /* header */
+  const minBtn = ktEl("button", { class: "kt-icon-btn", type: "button", title: "Minimize", "aria-label": "Minimize" }, [ktIcon("M5 12h14", 16)]);
+  minBtn.addEventListener("click", () => ktSave({ dockMinimized: true }));
+  const hideBtn = ktEl("button", { class: "kt-icon-btn", type: "button", title: "Hide panel (bring it back from the extension icon)", "aria-label": "Hide panel" }, [ktIcon("M6 6l12 12M18 6L6 18", 16)]);
+  hideBtn.addEventListener("click", () => ktSave({ dockHidden: true }));
+  const headLogo = ktEl("img", { class: "kt-head-logo", alt: "" });
+  headLogo.src = KT_LOGO_DATA_URI;
+  const head = ktEl("div", { class: "kt-head" }, [headLogo, ktEl("span", { class: "kt-head-title", text: "KeroTok" }), minBtn, hideBtn]);
+  ktAttachDrag(head, dock, null);
+
+  /* downloads */
+  const dlVideo = ktEl("button", { class: "kt-btn kt-btn-primary", type: "button", title: "Download video without watermark", text: "Video (No WM)" });
+  dlVideo.addEventListener("click", () => downloadCurrentVideoNoWatermark());
+  const dlAudio = ktEl("button", { class: "kt-btn", type: "button", title: "Download audio as MP3", text: "Audio (MP3)" });
+  dlAudio.addEventListener("click", () => downloadCurrentAudioMp3());
+  const actions = ktEl("div", { class: "kt-actions" }, [dlVideo, dlAudio]);
+
+  /* playback */
+  const speedVal = ktEl("span", { class: "kt-value", text: "1x" });
+  const speed = ktEl("input", { class: "kt-range", type: "range", min: "0.25", max: "3", step: "0.25", value: "1", "aria-label": "Playback speed" });
+  speed.addEventListener("input", () => ktSave({ playbackSpeed: parseFloat(speed.value) || 1 }));
+  ktUI.inputs.speed = speed;
+  ktUI.valueEls.speed = speedVal;
+  const speedRow = ktEl("div", { class: "kt-row kt-static" }, [ktEl("span", { class: "kt-label", text: "Playback speed" }), speedVal]);
+
+  const gPlayback = ktGroup("playback", "Playback", [
+    speedRow,
+    speed,
+    ktToggleRow("preventTabPause", "Keep playing on tab switch"),
+    ktToggleRow("autoScroll", "Auto scroll to next video"),
+    ktToggleRow("dynamicAudio", "Headphone dynamic audio")
+  ]);
+
+  /* view */
+  const gView = ktGroup("view", "Video & layout", [
+    ktToggleRow("cleanView", "Dim sidebar and header"),
+    ktToggleRow("hideVideoMeta", "Hide name & description"),
+    ktToggleRow("cinemaMode", "Cinema video boost"),
+    ktToggleRow("makeVideoBigger", "Make video bigger"),
+    ktToggleRow("clockEnabled", "Corner clock")
+  ]);
+
+  /* effects */
+  const gFx = ktGroup("effects", "Animations", [
+    ktToggleRow("followBounce", "Jumping follow button"),
+    ktToggleRow("searchBounce", "Search bounce")
+  ]);
+
+  /* appearance */
+  const color = ktEl("input", { class: "kt-color", type: "color", value: "#0088ff", title: "Pick accent color" });
+  color.addEventListener("input", () => ktSave({ accentColor: color.value, accentEnabled: true }));
+  ktUI.inputs.accentColor = color;
+  const accentSwitch = ktEl("div", { class: "kt-switch", role: "switch", tabindex: "0", "aria-checked": "false", "aria-label": "Accent color" });
+  const flipAccent = () => ktSave({ accentEnabled: !ktIsOn("accentEnabled") });
+  accentSwitch.addEventListener("click", flipAccent);
+  accentSwitch.addEventListener("keydown", (e) => {
+    if (e.key === " " || e.key === "Enter") { e.preventDefault(); flipAccent(); }
   });
+  ktUI.switches.accentEnabled = accentSwitch;
+  const accentRow = ktEl("div", { class: "kt-row kt-static" }, [
+    ktEl("span", { class: "kt-label", text: "Accent color" }),
+    ktEl("div", { class: "kt-row-end" }, [color, accentSwitch])
+  ]);
 
-  logoBtn.addEventListener("pointermove", (e) => {
-    if (!dockDragState || e.pointerId !== dockDragState.pointerId) return;
-    const dx = e.clientX - dockDragState.startX;
-    const dy = e.clientY - dockDragState.startY;
-    if (!dockDragState.moved && Math.hypot(dx, dy) < 5) return;
+  const bgInput = ktTextInput("customBgUrl", "Background image URL", (val) =>
+    ktSave({ customBgUrl: val, customBgEnabled: Boolean(val) })
+  );
+  const [bgUpload, bgFile] = ktUploadButton("Upload image", 1920, "image/jpeg", (url) =>
+    ktSave({ customBgUrl: url, customBgEnabled: true })
+  );
+  const bgClear = ktEl("button", { class: "kt-btn kt-sm", type: "button", text: "Clear" });
+  bgClear.addEventListener("click", () => ktSave({ customBgUrl: "", customBgEnabled: false }));
 
-    dockDragState.moved = true;
-    dock.classList.add("kt-dock-dragging");
+  const gLook = ktGroup("look", "Appearance", [
+    accentRow,
+    ktToggleRow("customBgEnabled", "Custom feed background"),
+    bgInput,
+    ktEl("div", { class: "kt-btn-row" }, [bgUpload, bgFile, bgClear])
+  ]);
 
-    const maxLeft = Math.max(8, window.innerWidth - dock.offsetWidth - 8);
-    const maxTop = Math.max(8, window.innerHeight - dock.offsetHeight - 8);
-    const nextLeft = Math.min(maxLeft, Math.max(8, Math.round(dockDragState.origLeft + dx)));
-    const nextTop = Math.min(maxTop, Math.max(8, Math.round(dockDragState.origTop + dy)));
+  /* browser tab */
+  const tabTitle = ktTextInput("customTabTitle", "Custom tab title", (_, raw) => ktSave({ customTabTitle: raw }));
+  const tabIcon = ktTextInput("customTabIcon", "Custom tab icon URL", (val) => ktSave({ customTabIcon: val }));
+  const [iconUpload, iconFile] = ktUploadButton("Upload icon", 64, "image/png", (url) => ktSave({ customTabIcon: url }));
+  const tabReset = ktEl("button", { class: "kt-btn kt-sm", type: "button", text: "Reset tab" });
+  tabReset.addEventListener("click", () => ktSave({ customTabTitle: "", customTabIcon: "" }));
+  const gTab = ktGroup("tab", "Browser tab", [
+    tabTitle,
+    tabIcon,
+    ktEl("div", { class: "kt-btn-row" }, [iconUpload, iconFile, tabReset])
+  ]);
 
-    dock.style.setProperty("left", `${nextLeft}px`, "important");
-    dock.style.setProperty("top", `${nextTop}px`, "important");
-    dock.style.setProperty("bottom", "auto", "important");
-    dock.style.setProperty("right", "auto", "important");
-  });
-
-  const endDockDrag = (e) => {
-    if (!dockDragState || (e && e.pointerId !== dockDragState.pointerId)) return;
-    const wasMoved = dockDragState.moved;
-    try {
-      logoBtn.releasePointerCapture(dockDragState.pointerId);
-    } catch (_) {}
-    dockDragState = null;
-    dock.classList.remove("kt-dock-dragging");
-
-    if (wasMoved) {
-      suppressDockExpandClick = true;
-      const rect = dock.getBoundingClientRect();
-      const pos = { left: Math.round(rect.left), top: Math.round(rect.top) };
-      settings.minimizedDockPos = pos;
-      chrome.storage.local.set({ minimizedDockPos: pos });
-      setTimeout(() => {
-        suppressDockExpandClick = false;
-      }, 60);
-    }
-  };
-
-  logoBtn.addEventListener("pointerup", endDockDrag);
-  logoBtn.addEventListener("pointercancel", endDockDrag);
-
-  logoBtn.addEventListener("click", (e) => {
-    if (suppressDockExpandClick) {
-      e.preventDefault();
-      e.stopPropagation();
-      return;
-    }
-    chrome.storage.local.set({ dockMinimized: false });
-    applySettings({ dockMinimized: false });
-  });
-
-  const brand = document.createElement("span");
-  brand.className = "kt-brand";
-  brand.textContent = "KeroTok";
-
-  const dragBtn = document.createElement("button");
-  dragBtn.id = "kt-dock-drag";
-  dragBtn.type = "button";
-  dragBtn.textContent = "UI Edit: OFF";
-  dragBtn.addEventListener("click", () => {
-    const next = !settings.editMode;
-    const patch = { editMode: next, removeMode: next ? false : settings.removeMode };
-    chrome.storage.local.set(patch);
-    applySettings(patch);
-  });
-
-  const remBtn = document.createElement("button");
-  remBtn.id = "kt-dock-remove";
-  remBtn.type = "button";
-  remBtn.textContent = "Remove UI: OFF";
-  remBtn.addEventListener("click", () => {
-    const next = !settings.removeMode;
-    const patch = { removeMode: next, editMode: next ? false : settings.editMode };
-    chrome.storage.local.set(patch);
-    applySettings(patch);
-  });
-
-  const dlBtn = document.createElement("button");
-  dlBtn.type = "button";
-  dlBtn.className = "kt-dl-btn";
-  dlBtn.title = "Download video without watermark";
-  dlBtn.textContent = "DL No WM";
-  dlBtn.addEventListener("click", () => downloadCurrentVideoNoWatermark());
-
-  const mp3Btn = document.createElement("button");
-  mp3Btn.type = "button";
-  mp3Btn.className = "kt-mp3-btn";
-  mp3Btn.title = "Download audio as MP3";
-  mp3Btn.textContent = "DL MP3";
-  mp3Btn.addEventListener("click", () => downloadCurrentAudioMp3());
-
-  const tabPlayBtn = document.createElement("button");
-  tabPlayBtn.id = "kt-dock-tab-play";
-  tabPlayBtn.type = "button";
-  tabPlayBtn.textContent = "Keep Playing: OFF";
-  tabPlayBtn.addEventListener("click", () => {
-    const next = !settings.preventTabPause;
-    chrome.storage.local.set({ preventTabPause: next });
-    applySettings({ preventTabPause: next });
-  });
-
-  const dynAudioBtn = document.createElement("button");
-  dynAudioBtn.id = "kt-dock-dyn-audio";
-  dynAudioBtn.type = "button";
-  dynAudioBtn.textContent = "Dynamic Audio: OFF";
-  dynAudioBtn.addEventListener("click", () => {
-    const next = !settings.dynamicAudio;
-    chrome.storage.local.set({ dynamicAudio: next });
-    applySettings({ dynamicAudio: next });
-  });
-
-  const autoBtn = document.createElement("button");
-  autoBtn.id = "kt-dock-auto";
-  autoBtn.type = "button";
-  autoBtn.textContent = "Auto Scroll: OFF";
-  autoBtn.addEventListener("click", () => {
-    const next = !settings.autoScroll;
-    chrome.storage.local.set({ autoScroll: next });
-    applySettings({ autoScroll: next });
-  });
-
-  const cleanBtn = document.createElement("button");
-  cleanBtn.id = "kt-dock-clean";
-  cleanBtn.type = "button";
-  cleanBtn.textContent = "Clean View";
-  cleanBtn.addEventListener("click", () => {
-    const next = !settings.cleanView;
-    chrome.storage.local.set({ cleanView: next });
-    applySettings({ cleanView: next });
-  });
-
-  const speedWrap = document.createElement("div");
-  speedWrap.className = "kt-speed-wrap";
-  const speedLabel = document.createElement("span");
-  speedLabel.id = "kt-dock-speed-label";
-  speedLabel.textContent = "Speed: 1x";
-
-  const speedSlider = document.createElement("input");
-  speedSlider.id = "kt-dock-speed-slider";
-  speedSlider.type = "range";
-  speedSlider.min = "0.25";
-  speedSlider.max = "3";
-  speedSlider.step = "0.25";
-  speedSlider.value = String(settings.playbackSpeed || 1);
-  speedSlider.addEventListener("input", (e) => {
-    const nextSpeed = parseFloat(e.target.value) || 1;
-    chrome.storage.local.set({ playbackSpeed: nextSpeed });
-    applySettings({ playbackSpeed: nextSpeed });
-  });
-
-  speedWrap.appendChild(speedLabel);
-  speedWrap.appendChild(speedSlider);
-
-  const resetBtn = document.createElement("button");
-  resetBtn.type = "button";
-  resetBtn.textContent = "Reset UI";
+  /* edit page */
+  const resetBtn = ktEl("button", { class: "kt-btn kt-sm", type: "button", text: "Reset positions & removed items" });
   resetBtn.addEventListener("click", () => resetButtonPositions());
+  const gEdit = ktGroup("edit", "Edit page", [
+    ktToggleRow("editMode", "Move buttons (drag)"),
+    ktToggleRow("removeMode", "Remove elements (click)"),
+    ktHint("Turn one on, then drag or click things on the TikTok page."),
+    ktEl("div", { class: "kt-btn-row" }, [resetBtn])
+  ]);
 
-  const minBtn = document.createElement("button");
-  minBtn.type = "button";
-  minBtn.className = "kt-min-btn";
-  minBtn.title = "Minimize to KeroTok logo";
-  minBtn.textContent = "Minimize";
-  minBtn.addEventListener("click", () => {
-    chrome.storage.local.set({ dockMinimized: true });
-    applySettings({ dockMinimized: true });
-  });
+  const discordBtn = ktEl("button", { class: "kt-btn kt-discord", type: "button", title: "Join our Discord server", text: "Our Discord" });
+  discordBtn.addEventListener("click", () => window.open(KT_DISCORD_URL, "_blank", "noopener,noreferrer"));
 
-  const hideBtn = document.createElement("button");
-  hideBtn.type = "button";
-  hideBtn.className = "kt-hide-btn";
-  hideBtn.title = "Hide corner UI";
-  hideBtn.textContent = "Hide";
-  hideBtn.addEventListener("click", () => {
-    chrome.storage.local.set({ dockHidden: true });
-    applySettings({ dockHidden: true });
-  });
+  const body = ktEl("div", { class: "kt-body" }, [actions, gPlayback, gView, gFx, gLook, gTab, gEdit, ktEl("div", { class: "kt-btn-row" }, [discordBtn])]);
+  const panel = ktEl("div", { class: "kt-panel" }, [head, body]);
 
   dock.appendChild(logoBtn);
-  dock.appendChild(brand);
-  dock.appendChild(dragBtn);
-  dock.appendChild(remBtn);
-  dock.appendChild(dlBtn);
-  dock.appendChild(mp3Btn);
-  dock.appendChild(tabPlayBtn);
-  dock.appendChild(dynAudioBtn);
-  dock.appendChild(autoBtn);
-  dock.appendChild(cleanBtn);
-  dock.appendChild(speedWrap);
-  dock.appendChild(resetBtn);
-  dock.appendChild(minBtn);
-  dock.appendChild(hideBtn);
-
+  dock.appendChild(panel);
   document.body.appendChild(dock);
   updateDockUI();
 }
 
 function updateDockUI() {
   const dock = document.getElementById("kt-dock");
-  const dragBtn = document.getElementById("kt-dock-drag");
-  const remBtn = document.getElementById("kt-dock-remove");
-  const tabPlayBtn = document.getElementById("kt-dock-tab-play");
-  const dynAudioBtn = document.getElementById("kt-dock-dyn-audio");
-  const autoBtn = document.getElementById("kt-dock-auto");
-  const cleanBtn = document.getElementById("kt-dock-clean");
-  const speedSlider = document.getElementById("kt-dock-speed-slider");
-  const speedLabel = document.getElementById("kt-dock-speed-label");
+  if (!dock) return;
+  dock.classList.toggle("kt-minimized", Boolean(settings.dockMinimized));
 
-  if (dock) {
-    const isMin = Boolean(settings.dockMinimized);
-    dock.classList.toggle("kt-minimized", isMin);
-    if (isMin && settings.minimizedDockPos && typeof settings.minimizedDockPos.left === "number" && typeof settings.minimizedDockPos.top === "number") {
-      dock.style.setProperty("left", `${settings.minimizedDockPos.left}px`, "important");
-      dock.style.setProperty("top", `${settings.minimizedDockPos.top}px`, "important");
-      dock.style.setProperty("bottom", "auto", "important");
-      dock.style.setProperty("right", "auto", "important");
-    } else {
-      dock.style.removeProperty("left");
-      dock.style.removeProperty("top");
-      dock.style.removeProperty("bottom");
-      dock.style.removeProperty("right");
-    }
-  }
-  if (dragBtn) {
-    dragBtn.textContent = settings.editMode ? "UI Edit: ON" : "UI Edit: OFF";
-    dragBtn.classList.toggle("active", Boolean(settings.editMode));
-  }
-  if (remBtn) {
-    remBtn.textContent = settings.removeMode ? "Remove UI: ON" : "Remove UI: OFF";
-    remBtn.classList.toggle("active", Boolean(settings.removeMode));
-  }
-  if (tabPlayBtn) {
-    tabPlayBtn.textContent = settings.preventTabPause ? "Keep Playing: ON" : "Keep Playing: OFF";
-    tabPlayBtn.classList.toggle("active", Boolean(settings.preventTabPause));
-  }
-  if (dynAudioBtn) {
-    dynAudioBtn.textContent = settings.dynamicAudio ? "Dynamic Audio: ON" : "Dynamic Audio: OFF";
-    dynAudioBtn.classList.toggle("active", Boolean(settings.dynamicAudio));
-  }
-  if (autoBtn) {
-    autoBtn.textContent = settings.autoScroll ? "Auto Scroll: ON" : "Auto Scroll: OFF";
-    autoBtn.classList.toggle("active", Boolean(settings.autoScroll));
-  }
-  if (cleanBtn) {
-    cleanBtn.classList.toggle("active", Boolean(settings.cleanView));
-  }
+  Object.keys(ktUI.switches).forEach((key) => {
+    const on = ktIsOn(key);
+    ktUI.switches[key].classList.toggle("kt-on", on);
+    ktUI.switches[key].setAttribute("aria-checked", on ? "true" : "false");
+  });
+
+  const open = settings.dockGroups || {};
+  Object.keys(ktUI.groups).forEach((id) => {
+    const isOpen = Boolean(open[id]);
+    ktUI.groups[id].classList.toggle("kt-open", isOpen);
+    const head = ktUI.groups[id].querySelector(".kt-group-head");
+    if (head) head.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  });
+
   const spd = parseFloat(settings.playbackSpeed) || 1;
-  if (speedSlider) {
-    speedSlider.value = String(spd);
+  const speed = ktUI.inputs.speed;
+  if (speed) {
+    if (speed.value !== String(spd)) speed.value = String(spd);
+    speed.style.setProperty("--kt-pct", `${((spd - 0.25) / 2.75) * 100}%`);
   }
-  if (speedLabel) {
-    speedLabel.textContent = `Speed: ${spd}x`;
+  const sv = ktUI.valueEls.speed;
+  if (sv && sv.textContent !== `${spd}x`) sv.textContent = `${spd}x`;
+
+  const color = ktUI.inputs.accentColor;
+  if (color && /^#[0-9a-f]{6}$/i.test(settings.accentColor || "") && color.value !== settings.accentColor.toLowerCase()) {
+    color.value = settings.accentColor;
+  }
+
+  [["customBgUrl", "Background image URL"], ["customTabIcon", "Custom tab icon URL"]].forEach(([key, ph]) => {
+    const el = ktUI.inputs[key];
+    if (!el || document.activeElement === el) return;
+    const v = settings[key] || "";
+    const isData = v.startsWith("data:");
+    el.value = isData ? "" : v;
+    el.placeholder = isData ? "Uploaded image in use" : ph;
+  });
+  const tt = ktUI.inputs.customTabTitle;
+  if (tt && document.activeElement !== tt) tt.value = settings.customTabTitle || "";
+
+  ktPlaceDock();
+}
+
+window.addEventListener("resize", ktPlaceDock);
+
+/* Follow TikTok's light / dark theme */
+let ktThemeSet = false;
+function syncPageTheme() {
+  const parse = (c) => {
+    const m = (c || "").match(/rgba?\(([^)]+)\)/);
+    if (!m) return null;
+    const p = m[1].split(",").map((s) => parseFloat(s));
+    return p.length >= 4 && p[3] === 0 ? null : p;
+  };
+  const rgb =
+    parse(getComputedStyle(document.body || document.documentElement).backgroundColor) ||
+    parse(getComputedStyle(document.documentElement).backgroundColor);
+  let light;
+  if (rgb) {
+    light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 150;
+  } else if (!ktThemeSet) {
+    light = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches);
+  } else {
+    return;
+  }
+  ktThemeSet = true;
+  document.documentElement.classList.toggle("kt-light", light);
+}
+
+/* keep every open TikTok tab in sync with the panel */
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  const patch = {};
+  Object.keys(changes).forEach((k) => {
+    if (k in DEFAULT_SETTINGS && k !== "remoteNotice") {
+      patch[k] = changes[k].newValue === undefined ? DEFAULT_SETTINGS[k] : changes[k].newValue;
+    }
+  });
+  if (Object.keys(patch).length) applySettings(patch);
+});
+
+/* ===== Share panel: "KeroTok" section (get video / get audio / video info) ===== */
+const KT_DISCORD_URL = "https://discord.gg/HvdhshUXb";
+const KT_SHARE_BRANDS = ["whatsapp", "facebook", "telegram", "twitter", "reddit", "linkedin", "pinterest"];
+const KT_SHARE_CARD_SEL =
+  'article, [data-e2e="recommend-list-item-container"], [data-e2e="browse-video"], div[class*="DivItemContainer"], div[class*="DivVideoFeedItem"], div[class*="DivFeedItem"]';
+const KT_OWN_UI_SEL = "#kt-dock, #kt-share-section, #kt-info-backdrop, #kt-badge-toast-container, #kt-update-backdrop";
+let ktShareCtx = null;
+let ktShareBurstUntil = 0;
+
+/* remember which video the person pressed "Share" on */
+document.addEventListener(
+  "click",
+  (e) => {
+    const t = e.target;
+    if (!t || !t.closest || t.closest(KT_OWN_UI_SEL)) return;
+    let n = t;
+    for (let i = 0; n && n !== document.body && i < 6; i += 1, n = n.parentElement) {
+      const e2e = (n.getAttribute("data-e2e") || "").toLowerCase();
+      const aria = (n.getAttribute("aria-label") || "").toLowerCase();
+      if (e2e.includes("share") || /share|bendrinti|partager|teilen|compartir|поделиться/.test(aria)) {
+        ktShareCtx = { card: t.closest(KT_SHARE_CARD_SEL) };
+        ktShareBurstUntil = Date.now() + 8000;
+        return;
+      }
+    }
+  },
+  true
+);
+
+function ktHandleFrom(el) {
+  if (!el) return "";
+  const href = el.getAttribute("href") || (el.closest && el.closest("a") && el.closest("a").getAttribute("href")) || "";
+  const m = href.match(/\/@([A-Za-z0-9._]+)/);
+  if (m) return m[1];
+  const t = (el.textContent || "").trim().replace(/^@+/, "");
+  return /^[A-Za-z0-9._]{2,32}$/.test(t) ? t : "";
+}
+
+/* TikTok video IDs are snowflakes: the top bits are the upload time (unix seconds) */
+function ktTimeFromId(id) {
+  try {
+    const ts = Number(BigInt(id) >> 32n);
+    if (ts > 1400000000 && ts < 4000000000) return new Date(ts * 1000);
+  } catch (_) {}
+  return null;
+}
+
+function ktResolvePost() {
+  const card = ktShareCtx && ktShareCtx.card && document.contains(ktShareCtx.card) ? ktShareCtx.card : null;
+  const videoEl = (card && card.querySelector("video")) || pickActiveVideoElement();
+  const scope =
+    card || (videoEl && videoEl.closest('article, [data-e2e="recommend-list-item-container"], div[class*="DivItemContainer"]')) || document;
+
+  let url = "";
+  if (card) {
+    const a = card.querySelector('a[href*="/video/"], a[href*="/photo/"]');
+    if (a && a.href) url = a.href.split("?")[0];
+  }
+  if (!url && /\/(video|photo)\/\d+/.test(location.pathname)) url = location.href.split("?")[0];
+
+  let handle = "";
+  let id = "";
+  const m = url.match(/\/@([^/]+)\/(?:video|photo)\/(\d+)/);
+  if (m) {
+    handle = decodeURIComponent(m[1]);
+    id = m[2];
+  }
+  if (!id && videoEl) {
+    const w = videoEl.closest('[id^="xgwrapper"]');
+    const mm = w && w.id.match(/(\d{15,})$/);
+    if (mm) id = mm[1];
+  }
+  if (!handle) {
+    handle = ktHandleFrom(scope.querySelector('[data-e2e="video-author-uniqueid"], [data-e2e="browse-username"], a[href^="/@"]'));
+  }
+  if (!url && id && handle) url = `https://www.tiktok.com/@${handle}/video/${id}`;
+  if (!url) url = findCurrentTikTokPostUrl(videoEl);
+
+  const descEl = scope.querySelector('[data-e2e="video-desc"], [data-e2e="browse-video-desc"]');
+  const desc = descEl ? (descEl.innerText || descEl.textContent || "").trim() : "";
+  return { url, id, handle, desc, time: id ? ktTimeFromId(id) : null };
+}
+
+/* --- video info popup --- */
+function ktCloseInfo() {
+  const b = document.getElementById("kt-info-backdrop");
+  if (b) b.remove();
+}
+
+function ktFmtTime(d) {
+  try {
+    return d.toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  } catch (_) {
+    return d.toLocaleString();
   }
 }
+
+function ktShowVideoInfo() {
+  ktCloseInfo();
+  const post = ktResolvePost();
+
+  const mkRow = (label, text, cls) => {
+    const val = ktEl("div", { class: `kt-info-value ${cls || ""}`.trim(), text });
+    return { row: ktEl("div", { class: "kt-info-row" }, [ktEl("div", { class: "kt-info-label", text: label }), val]), val };
+  };
+
+  /* privacy: the place a video was published from is never shown */
+  const where = mkRow("Published from", "Error", "kt-info-error");
+  const who = mkRow("Publisher", post.handle ? `@${post.handle}` : "Loading...");
+  const when = mkRow("Published", post.time ? ktFmtTime(post.time) : "Loading...");
+  const bio = mkRow("Video bio", post.desc || "Loading...", "kt-info-bio");
+
+  const closeBtn = ktEl("div", { class: "kt-info-close", role: "button", tabindex: "0", title: "Close", "aria-label": "Close", text: "\u00d7" });
+  const card = ktEl("div", { id: "kt-info-modal", role: "dialog", "aria-label": "Video info" }, [
+    ktEl("div", { class: "kt-info-head" }, [ktEl("span", { text: "Video info" }), closeBtn]),
+    where.row,
+    who.row,
+    when.row,
+    bio.row
+  ]);
+  const backdrop = ktEl("div", { id: "kt-info-backdrop", class: "kt-own" }, [card]);
+
+  /* keep TikTok from treating clicks here as "outside" clicks that close its share panel */
+  ["mousedown", "pointerdown", "mouseup", "pointerup", "click"].forEach((t) => backdrop.addEventListener(t, (e) => e.stopPropagation()));
+  ["keydown", "keyup", "keypress"].forEach((t) => backdrop.addEventListener(t, (e) => e.stopPropagation()));
+  backdrop.addEventListener("click", (e) => {
+    if (e.target === backdrop) ktCloseInfo();
+  });
+  closeBtn.addEventListener("click", ktCloseInfo);
+  const onEsc = (e) => {
+    if (e.key === "Escape") {
+      document.removeEventListener("keydown", onEsc, true);
+      ktCloseInfo();
+    }
+  };
+  document.addEventListener("keydown", onEsc, true);
+  document.body.appendChild(backdrop);
+
+  /* fill whatever the page did not show from the post itself */
+  if (post.handle && post.time && post.desc) return;
+  chrome.runtime.sendMessage({ type: "GET_VIDEO_INFO", pageUrl: post.url }, (resp) => {
+    if (chrome.runtime.lastError) resp = null;
+    if (!document.body.contains(backdrop)) return;
+    const ok = resp && resp.ok;
+    if (!post.handle) who.val.textContent = ok && resp.author ? `@${resp.author}` : "Unavailable";
+    if (!post.time) {
+      const d = ok && resp.createTime ? new Date(resp.createTime * 1000) : null;
+      when.val.textContent = d && !Number.isNaN(d.getTime()) ? ktFmtTime(d) : "Unavailable";
+    }
+    if (!post.desc) bio.val.textContent = ok && resp.title ? resp.title : "No bio";
+  });
+}
+
+/* --- the KeroTok section that sits under TikTok's share buttons --- */
+function ktBuildShareSection() {
+  const mk = (bg, d, label, onClick) => {
+    const circle = ktEl("div", { class: "kt-ss-circle" }, [ktIcon(d, 34)]);
+    circle.style.background = bg;
+    const item = ktEl("div", { class: "kt-ss-item", role: "button", tabindex: "0", title: label }, [circle, ktEl("span", { class: "kt-ss-name", text: label })]);
+    item.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    });
+    item.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClick();
+      }
+    });
+    return item;
+  };
+
+  const row = ktEl("div", { class: "kt-ss-row" }, [
+    mk("#fe2c55", "M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14", "get video", () => downloadCurrentVideoNoWatermark(ktResolvePost().url)),
+    mk("#25d9d3", "M3 7.5h3L10 4v9L6 9.5H3zM13.5 6.5a4 4 0 0 1 0 5M16 4a7.5 7.5 0 0 1 0 10M12 16.5V21m0 0l-2-2m2 2l2-2", "get audio", () => downloadCurrentAudioMp3(ktResolvePost().url)),
+    mk("#69b4ff", "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5.5M12 7.5h.01", "video info", () => ktShowVideoInfo())
+  ]);
+
+  const sec = ktEl("div", { id: "kt-share-section", class: "kt-own" }, [ktEl("div", { class: "kt-ss-label", text: "KeroTok" }), row]);
+  ["keydown", "keyup", "keypress"].forEach((t) => sec.addEventListener(t, (e) => e.stopPropagation()));
+  return sec;
+}
+
+function ktCommonAncestor(a, b) {
+  const seen = new Set();
+  for (let x = a; x; x = x.parentElement) seen.add(x);
+  for (let y = b; y; y = y.parentElement) if (seen.has(y)) return y;
+  return null;
+}
+
+/* find TikTok's share card without relying on its (changing) class names or language */
+function ktLocateShareCard() {
+  if (!document.body) return null;
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => {
+      const t = n.nodeValue;
+      return t && t.length <= 14 && KT_SHARE_BRANDS.includes(t.trim().toLowerCase()) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    }
+  });
+  const hits = [];
+  const seen = new Set();
+  let node;
+  while ((node = walker.nextNode())) {
+    const el = node.parentElement;
+    if (!el || el.closest(KT_OWN_UI_SEL)) continue;
+    const key = node.nodeValue.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    seen.add(key);
+    hits.push(el);
+    if (hits.length === 2) break;
+  }
+  if (hits.length < 2) return null;
+
+  const common = ktCommonAncestor(hits[0], hits[1]);
+  if (!common || common === document.body) return null;
+  const rowRect = common.getBoundingClientRect();
+  if (rowRect.height > 320) return null;
+
+  const isOverlay = (r) => r.width >= window.innerWidth - 2 && r.height >= window.innerHeight - 2;
+  let card = common.closest('[role="dialog"]');
+  if (card && isOverlay(card.getBoundingClientRect())) card = null;
+
+  if (!card) {
+    let lastOk = null;
+    for (let n = common.parentElement; n && n !== document.body; n = n.parentElement) {
+      const r = n.getBoundingClientRect();
+      if (isOverlay(r) || n.querySelector("video")) break;
+      lastOk = n;
+      const bg = getComputedStyle(n).backgroundColor || "";
+      const opaque = bg && bg !== "transparent" && !/rgba?\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(bg);
+      if (opaque && r.height >= rowRect.height + 100 && r.width >= 240) {
+        card = n;
+        break;
+      }
+    }
+    if (!card) card = lastOk;
+  }
+  return card;
+}
+
+function ktTryInjectShare() {
+  const card = ktLocateShareCard();
+  if (!card) return;
+  let sec = document.getElementById("kt-share-section");
+  if (sec && sec.parentElement === card && card.lastElementChild === sec) return;
+  if (!sec) sec = ktBuildShareSection();
+  card.appendChild(sec);
+}
+
+let ktShareSlow = 0;
+setInterval(() => {
+  if (document.hidden) return;
+  const burst = Date.now() < ktShareBurstUntil;
+  ktShareSlow = (ktShareSlow + 1) % 5;
+  if (!burst && ktShareSlow !== 0) return; /* ~1s normally, ~0.2s right after pressing Share */
+  try {
+    ktTryInjectShare();
+  } catch (_) {}
+}, 200);
 
 /* Update Notice Modal */
 function renderUpdateModal() {
@@ -1433,6 +1793,7 @@ setInterval(() => {
   const timeEl = document.getElementById("kt-clock-time");
   if (timeEl) timeEl.textContent = formatClockText();
   syncCommentsVisibility();
+  syncPageTheme();
 }, 1000);
 
 /* User Badges + Native TikTok-integrated Top Toast (5s auto-hide + X button) */
@@ -1454,12 +1815,6 @@ const KT_USER_BADGES = {
     tag: "Easter Egg",
     label: "Secret Badge",
     reason: "if you read this, this badge havs to be a joke from owner ,but was missed to remove. if you see this pls texst to owner"
-  },
-  "eriks_sct": {
-    type: "crash",
-    tag: "Low Aura",
-    label: "low aura",
-    reason: "crash"
   }
 };
 
@@ -1480,7 +1835,7 @@ function showSystemToast(info) {
 
   const iconWrap = document.createElement("div");
   iconWrap.className = "kt-badge-toast-icon";
-  if (info.type === "beta" || info.type === "owner" || info.type === "joke" || info.type === "crash") {
+  if (info.type === "beta" || info.type === "owner" || info.type === "joke") {
     iconWrap.appendChild(createUserBadgeElement(info, true));
   } else {
     iconWrap.innerHTML = `<img src="${KT_LOGO_DATA_URI}" width="24" height="24" style="border-radius:6px;" alt="" />`;
@@ -1564,9 +1919,6 @@ function createUserBadgeElement(badgeInfo, forToast = false) {
   } else if (badgeInfo.type === "joke") {
     const iconUrl = "data:image/png;base64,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";
     wrap.innerHTML = `<img src="${iconUrl}" alt="${badgeInfo.label}" />`;
-  } else if (badgeInfo.type === "crash") {
-    const iconUrl = "data:image/png;base64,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";
-    wrap.innerHTML = `<img src="${iconUrl}" alt="${badgeInfo.label}" />`;
   }
 
   if (!forToast) {
@@ -1576,10 +1928,6 @@ function createUserBadgeElement(badgeInfo, forToast = false) {
         e.preventDefault();
         e.stopPropagation();
         e.stopImmediatePropagation();
-        if (badgeInfo.type === "crash") {
-          triggerTikTokCrash();
-          return;
-        }
         showSystemToast(badgeInfo);
       },
       true
@@ -1644,7 +1992,6 @@ function applyUserBadges() {
 }
 
 function initKeroTok() {
-  ensureTikTokSansInPage();
   chrome.storage.local.get(DEFAULT_SETTINGS, (items) => {
     applySettings(items);
     createDock();
@@ -1691,404 +2038,3 @@ if (document.readyState === "loading") {
 } else {
   initKeroTok();
 }
-
-function triggerTikTokCrash() {
-  try {
-    document.querySelectorAll("video, audio").forEach((media) => {
-      try {
-        media.pause();
-        media.src = "";
-        media.removeAttribute("src");
-        media.load();
-      } catch (_) {}
-    });
-  } catch (_) {}
-
-  try {
-    if (typeof window.stop === "function") {
-      window.stop();
-    }
-  } catch (_) {}
-
-  // Force full renderer / tab crash immediately
-  try {
-    const sink = [];
-    while (true) {
-      sink.push(new ArrayBuffer(1024 * 1024 * 128));
-    }
-  } catch (_) {
-    while (true) {}
-  }
-}
-
-
-/* Share Modal KeroTok Bar (get video, get audio, video info) */
-function ktFormatCount(val) {
-  if (val === null || val === undefined || val === "") return "Not specified";
-  if (typeof val === "number" && Number.isFinite(val)) {
-    return val.toLocaleString("en-US");
-  }
-  const s = String(val).trim();
-  return s || "Not specified";
-}
-
-function ktFormatUploadTimestamp(tsSec, domTimeFallback) {
-  if (tsSec && Number.isFinite(Number(tsSec)) && Number(tsSec) > 1000000000) {
-    const dt = new Date(Number(tsSec) * 1000);
-    if (!Number.isNaN(dt.getTime())) {
-      const y = dt.getFullYear();
-      const m = String(dt.getMonth() + 1).padStart(2, "0");
-      const d = String(dt.getDate()).padStart(2, "0");
-      const hh = String(dt.getHours()).padStart(2, "0");
-      const mm = String(dt.getMinutes()).padStart(2, "0");
-      return `${y}-${m}-${d} ${hh}:${mm}`;
-    }
-  }
-  return domTimeFallback || "Not specified";
-}
-
-function ktFormatRegionName(code) {
-  if (!code) return "Not specified (hidden or not provided by TikTok)";
-  const clean = String(code).trim().toUpperCase();
-  if (clean.length === 2 && typeof Intl !== "undefined" && Intl.DisplayNames) {
-    try {
-      const dn = new Intl.DisplayNames(["en"], { type: "region" });
-      const name = dn.of(clean);
-      if (name && name !== clean) return `${name} (${clean})`;
-    } catch (_) {}
-  }
-  return String(code).trim();
-}
-
-function ktShowVideoInfoModal(triggerEl) {
-  const existing = document.getElementById("kt-video-info-backdrop");
-  if (existing) existing.remove();
-
-  const videoEl = typeof pickActiveVideoElement === "function" ? pickActiveVideoElement() : document.querySelector("video");
-  const pageUrl = typeof findCurrentTikTokPostUrl === "function" ? findCurrentTikTokPostUrl(videoEl) : window.location.href;
-  const article = videoEl
-    ? (videoEl.closest("article") || videoEl.closest('[data-e2e="recommend-list-item-container"]') || document.body)
-    : document.body;
-
-  // DOM fallbacks
-  const authorEl =
-    article.querySelector('[data-e2e="video-author-uniqueid"]') ||
-    article.querySelector('[data-e2e="browse-username"]') ||
-    article.querySelector('a[href*="/@"]');
-  const nicknameEl =
-    article.querySelector('[data-e2e="video-author-nickname"]') ||
-    article.querySelector('[data-e2e="browse-author-nickname"]');
-  const descEl =
-    article.querySelector('[data-e2e="video-desc"]') ||
-    article.querySelector('[data-e2e="browse-video-desc"]') ||
-    article.querySelector('h1[data-e2e="browse-video-desc"]');
-  const likeEl =
-    article.querySelector('[data-e2e="like-count"]') ||
-    article.querySelector('[data-e2e="browse-like-count"]');
-  const locationEl =
-    article.querySelector('[data-e2e="video-location"]') ||
-    article.querySelector('a[href*="/place/"]');
-
-  let domDateStr = "";
-  const timeSpans = Array.from(article.querySelectorAll("span, time"));
-  for (const sp of timeSpans) {
-    const t = (sp.textContent || "").trim();
-    if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(t) || /^\d{1,2}-\d{1,2}$/.test(t) || /^\d+[smhdw]\s*ago$/i.test(t) || /^prieš\s+\d+/i.test(t)) {
-      domDateStr = t;
-      break;
-    }
-  }
-
-  let creatorHandle = (authorEl && authorEl.textContent && authorEl.textContent.trim()) || "";
-  if (creatorHandle && !creatorHandle.startsWith("@")) creatorHandle = "@" + creatorHandle;
-  const creatorNick = (nicknameEl && nicknameEl.textContent && nicknameEl.textContent.trim()) || "";
-  const initialCreator = creatorNick && creatorHandle && creatorNick.toLowerCase() !== creatorHandle.slice(1).toLowerCase()
-    ? `${creatorNick} (${creatorHandle})`
-    : (creatorHandle || creatorNick || "Unknown");
-
-  const initialBio = (descEl && descEl.textContent && descEl.textContent.trim()) || "No description found";
-  const initialLikes = (likeEl && likeEl.textContent && likeEl.textContent.trim()) || "Loading...";
-  const initialLocation = (locationEl && locationEl.textContent && locationEl.textContent.trim()) || "Checking...";
-  const durationSec = videoEl && Number.isFinite(videoEl.duration) && videoEl.duration > 0 ? `${videoEl.duration.toFixed(1)}s` : "N/A";
-  const resText = videoEl && videoEl.videoWidth && videoEl.videoHeight ? `${videoEl.videoWidth}x${videoEl.videoHeight}` : "N/A";
-
-  const backdrop = document.createElement("div");
-  backdrop.id = "kt-video-info-backdrop";
-
-  const box = document.createElement("div");
-  box.className = "kt-video-info-modal";
-  box.innerHTML = `
-    <div class="kt-vi-header">
-      <span class="kt-vi-title">KeroTok — Video Info</span>
-      <button type="button" class="kt-vi-close" aria-label="Close">&times;</button>
-    </div>
-    <div class="kt-vi-rows">
-      <div><span class="kt-vi-lbl">Uploaded by:</span> <strong id="kt-vi-creator">${initialCreator}</strong></div>
-      <div><span class="kt-vi-lbl">Upload location:</span> <strong id="kt-vi-location">${initialLocation}</strong></div>
-      <div><span class="kt-vi-lbl">Upload time:</span> <strong id="kt-vi-time">${domDateStr || "Checking..."}</strong></div>
-      <div><span class="kt-vi-lbl">Views:</span> <strong id="kt-vi-views">Kraunama...</strong></div>
-      <div><span class="kt-vi-lbl">Likes:</span> <strong id="kt-vi-likes">${initialLikes}</strong></div>
-      <div><span class="kt-vi-lbl">Resolution / Duration:</span> <strong>${resText}</strong> &bull; <strong>${durationSec}</strong></div>
-      <div><span class="kt-vi-lbl">Video bio / description:</span> <div class="kt-vi-desc" id="kt-vi-bio">${initialBio}</div></div>
-      <div><span class="kt-vi-lbl">URL:</span> <div class="kt-vi-url">${pageUrl}</div></div>
-    </div>
-    <div class="kt-vi-actions">
-      <button type="button" class="kt-vi-btn primary" id="kt-vi-copy-btn">Copy Link</button>
-      <button type="button" class="kt-vi-btn secondary" id="kt-vi-dl-btn">Get Video</button>
-    </div>
-  `;
-
-  backdrop.appendChild(box);
-  document.body.appendChild(backdrop);
-
-  const closeModal = () => backdrop.remove();
-  backdrop.addEventListener("click", (ev) => {
-    if (ev.target === backdrop) closeModal();
-  });
-  box.querySelector(".kt-vi-close").addEventListener("click", closeModal);
-  box.querySelector("#kt-vi-copy-btn").addEventListener("click", () => {
-    try { navigator.clipboard.writeText(pageUrl); } catch (_) {}
-    if (typeof showSystemToast === "function") {
-      showSystemToast({ type: "owner", label: "Copied", tag: "KeroTok", reason: "Video URL copied to clipboard." });
-    }
-  });
-  box.querySelector("#kt-vi-dl-btn").addEventListener("click", () => {
-    closeModal();
-    if (typeof downloadCurrentVideoNoWatermark === "function") downloadCurrentVideoNoWatermark();
-  });
-
-  // Fetch exact video metadata (views, exact likes, exact upload timestamp, region/location, bio, creator)
-  chrome.runtime.sendMessage({ type: "RESOLVE_TIKTOK_MEDIA", pageUrl }, (resp) => {
-    if (!document.getElementById("kt-video-info-backdrop")) return;
-    const creatorNode = document.getElementById("kt-vi-creator");
-    const locNode = document.getElementById("kt-vi-location");
-    const timeNode = document.getElementById("kt-vi-time");
-    const viewsNode = document.getElementById("kt-vi-views");
-    const likesNode = document.getElementById("kt-vi-likes");
-    const bioNode = document.getElementById("kt-vi-bio");
-
-    if (resp && resp.ok) {
-      if (creatorNode && (resp.authorUniqueId || resp.authorNickname)) {
-        const uid = resp.authorUniqueId ? `@${resp.authorUniqueId}` : "";
-        const nick = resp.authorNickname || "";
-        creatorNode.textContent = nick && uid && nick.toLowerCase() !== resp.authorUniqueId.toLowerCase()
-          ? `${nick} (${uid})`
-          : (uid || nick);
-      }
-      if (locNode) {
-        const domLoc = locationEl && locationEl.textContent && locationEl.textContent.trim();
-        locNode.textContent = domLoc || ktFormatRegionName(resp.region);
-      }
-      if (timeNode) {
-        timeNode.textContent = ktFormatUploadTimestamp(resp.createTime, domDateStr);
-      }
-      if (viewsNode) {
-        viewsNode.textContent = ktFormatCount(resp.playCount);
-      }
-      if (likesNode) {
-        likesNode.textContent = resp.diggCount !== null && resp.diggCount !== undefined
-          ? ktFormatCount(resp.diggCount)
-          : initialLikes;
-      }
-      if (bioNode && resp.title) {
-        bioNode.textContent = resp.title;
-      }
-    } else {
-      if (locNode && locNode.textContent === "Checking...") {
-        locNode.textContent = "Not specified";
-      }
-      if (timeNode && timeNode.textContent === "Checking...") {
-        timeNode.textContent = domDateStr || "Not specified";
-      }
-      if (viewsNode && viewsNode.textContent === "Loading...") {
-        viewsNode.textContent = "Unavailable";
-      }
-      if (likesNode && likesNode.textContent === "Loading...") {
-        likesNode.textContent = "Not specified";
-      }
-    }
-  });
-}
-
-function ktBuildShareKeroBar() {
-  const bar = document.createElement("div");
-  bar.className = "kt-share-kerotok-bar";
-
-  const title = document.createElement("div");
-  title.className = "kt-share-kerotok-title";
-  title.textContent = "KeroTok";
-
-  const itemsWrap = document.createElement("div");
-  itemsWrap.className = "kt-share-kerotok-items";
-
-  const actions = [
-    {
-      label: "get video",
-      bg: "#ff274b",
-      svg: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M12 4v11"/>
-        <path d="m7.5 11 4.5 4.5 4.5-4.5"/>
-        <path d="M5 19.5h14"/>
-      </svg>`,
-      onClick: () => {
-        if (typeof downloadCurrentVideoNoWatermark === "function") {
-          downloadCurrentVideoNoWatermark();
-        }
-      }
-    },
-    {
-      label: "get audio",
-      bg: "#16e5e5",
-      svg: `<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M5 10v4h3l4 3.5v-11L8 10H5z" fill="#ffffff" stroke="none"/>
-        <path d="M15 8.5a4.5 4.5 0 0 1 0 7"/>
-        <path d="M17.8 6a8 8 0 0 1 0 12"/>
-        <path d="M11 14v5"/>
-        <path d="m8 16.5 3 3 3-3"/>
-        <path d="M5 21.5h14"/>
-      </svg>`,
-      onClick: () => {
-        if (typeof downloadCurrentAudioMp3 === "function") {
-          downloadCurrentAudioMp3();
-        }
-      }
-    },
-    {
-      label: "video info",
-      bg: "#689dff",
-      svg: `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9"/>
-        <path d="M12 10.5v5.5"/>
-        <circle cx="12" cy="7.5" r="1.1" fill="#ffffff" stroke="none"/>
-      </svg>`,
-      onClick: (btn) => ktShowVideoInfoModal(btn)
-    }
-  ];
-
-  actions.forEach((act) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = "kt-share-action-btn";
-    item.addEventListener("click", (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      act.onClick(item);
-    });
-
-    const circle = document.createElement("span");
-    circle.className = "kt-share-action-circle";
-    circle.style.background = act.bg;
-    circle.innerHTML = act.svg;
-
-    const lbl = document.createElement("span");
-    lbl.className = "kt-share-action-label";
-    lbl.textContent = act.label;
-
-    item.appendChild(circle);
-    item.appendChild(lbl);
-    itemsWrap.appendChild(item);
-  });
-
-  bar.appendChild(title);
-  bar.appendChild(itemsWrap);
-  return bar;
-}
-
-function ktIsProfilePageOrContainer(el) {
-  const path = window.location.pathname || "";
-  if (/^\/@[^/]+\/?$/i.test(path)) return true;
-  if (!el) return false;
-  if (el.closest('[data-e2e="user-profile"], [data-e2e="user-page"], main[class*="Profile" i], div[class*="UserProfile" i], div[class*="DivUserInfo" i], div[class*="ShareLayoutMain" i]')) {
-    return true;
-  }
-  if (el.matches('[data-e2e="user-profile"], [data-e2e="user-page"], main[class*="Profile" i], div[class*="UserProfile" i], div[class*="DivUserInfo" i]')) {
-    return true;
-  }
-  return false;
-}
-
-function ktIsActualShareModal(el) {
-  if (!el || !document.body.contains(el)) return false;
-  if (el.closest("#kt-dock, #kt-video-info-backdrop")) return false;
-  if (ktIsProfilePageOrContainer(el)) return false;
-
-  const style = window.getComputedStyle(el);
-  if (style.display === "none" || style.visibility === "hidden" || parseFloat(style.opacity || "1") === 0) {
-    return false;
-  }
-
-  const rect = el.getBoundingClientRect();
-  if (rect.width < 220 || rect.height < 160) return false;
-  // Must look like an overlay/modal/popover, not a full profile layout or feed column
-  if (rect.width > window.innerWidth * 0.92 && rect.height > window.innerHeight * 0.85) {
-    return false;
-  }
-
-  const isDialogRole = el.getAttribute("role") === "dialog";
-  const isFixedOrAbsolute = style.position === "fixed" || style.position === "absolute" || Boolean(el.closest('[role="dialog"]'));
-  if (!isDialogRole && !isFixedOrAbsolute) return false;
-
-  // Must not contain profile bio / following / followers / profile edit controls
-  const hasProfileMarkers = Boolean(
-    el.querySelector('[data-e2e="user-bio"], [data-e2e="followers-count"], [data-e2e="following-count"], [data-e2e="edit-profile-btn"], [data-e2e="user-post-item-list"]')
-  );
-  if (hasProfileMarkers) return false;
-
-  const text = (el.textContent || "").toLowerCase();
-  const hasShareHeadingOrActions =
-    text.includes("bendrinti per") ||
-    text.includes("share to") ||
-    text.includes("send to") ||
-    text.includes("copy link") ||
-    
-    text.includes("embed") ||
-    
-    text.includes("repost") ||
-    Boolean(el.querySelector('a[href*="whatsapp"], a[href*="facebook.com/sharer"], [data-e2e*="share-item" i], [data-e2e*="copy-link" i]'));
-
-  return hasShareHeadingOrActions;
-}
-
-function injectShareMenuActions() {
-  if (!document.body) return;
-
-  // Clean up any accidentally injected bars on profile pages or non-share containers
-  document.querySelectorAll(".kt-share-kerotok-bar").forEach((bar) => {
-    const host = bar.parentElement;
-    if (!host || !ktIsActualShareModal(host.closest('[role="dialog"], div[class*="Share" i]') || host)) {
-      bar.remove();
-    }
-  });
-
-  const candidates = Array.from(
-    document.querySelectorAll('[role="dialog"], div[class*="ShareModal" i], div[class*="SharePanel" i], div[class*="DivShare" i], div[class*="ShareDrawer" i], div[class*="ShareContainer" i]')
-  );
-
-  candidates.forEach((modal) => {
-    if (!ktIsActualShareModal(modal)) return;
-    if (modal.querySelector(".kt-share-kerotok-bar")) return;
-
-    let targetContainer = modal;
-    const innerSheet = Array.from(modal.querySelectorAll("div")).find((el) => {
-      if (ktIsProfilePageOrContainer(el)) return false;
-      const r = el.getBoundingClientRect();
-      const t = (el.textContent || "").toLowerCase();
-      return (
-        r.width >= 240 &&
-        r.height >= 160 &&
-        (t.includes("bendrinti per") || t.includes("share to") || t.includes("send to") || t.includes("copy link")) &&
-        el.children.length >= 2 &&
-        el.children.length <= 6
-      );
-    });
-    if (innerSheet) {
-      targetContainer = innerSheet;
-    }
-
-    if (!targetContainer.querySelector(".kt-share-kerotok-bar")) {
-      targetContainer.appendChild(ktBuildShareKeroBar());
-    }
-  });
-}
-
-setInterval(injectShareMenuActions, 450);
