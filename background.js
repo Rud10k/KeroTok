@@ -20,23 +20,30 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.type === "RESOLVE_TIKTOK_MEDIA" && msg.pageUrl) {
-    fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(msg.pageUrl)}&hd=1`)
-      .then((res) => res.json())
-      .then((json) => {
-        if (json && json.code === 0 && json.data) {
-          sendResponse({
-            ok: true,
-            videoUrl: json.data.hdplay || json.data.play || "",
-            audioUrl: json.data.music || (json.data.music_info && json.data.music_info.play) || "",
-            title: json.data.title || "kerotok_video"
-          });
-        } else {
-          sendResponse({ ok: false, error: "Could not resolve clean media URL." });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    (async () => {
+      let lastError = "Could not resolve clean media URL.";
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetch(`https://www.tikwm.com/api/?url=${encodeURIComponent(msg.pageUrl)}&hd=1`);
+          const json = await res.json();
+          if (json && json.code === 0 && json.data) {
+            sendResponse({
+              ok: true,
+              videoUrl: json.data.hdplay || json.data.play || "",
+              audioUrl: json.data.music || (json.data.music_info && json.data.music_info.play) || "",
+              title: json.data.title || "kerotok_video"
+            });
+            return;
+          }
+          lastError = (json && json.msg) ? String(json.msg) : lastError;
+        } catch (err) {
+          lastError = String(err);
         }
-      })
-      .catch((err) => {
-        sendResponse({ ok: false, error: String(err) });
-      });
+        await wait(1500); /* tikwm allows about 1 request per second */
+      }
+      sendResponse({ ok: false, error: lastError });
+    })();
     return true;
   }
 
