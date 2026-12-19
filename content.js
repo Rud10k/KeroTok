@@ -9,7 +9,6 @@ const DEFAULT_SETTINGS = {
   searchBounce: true,
   noNumberRounding: false,
   disableAnimations: false,
-  autoScroll: false,
   playbackSpeed: 1,
   cleanView: false,
   cinemaMode: false,
@@ -26,6 +25,7 @@ const DEFAULT_SETTINGS = {
   hideLive: false,
   hideVideos: false,
   hidePhotos: false,
+  autoDeleteHistory: false,
   studioDark: false,
   customBgEnabled: false,
   customBgUrl: "",
@@ -469,110 +469,123 @@ function applyPlaybackSpeed() {
         }
       });
     }
-    if (settings.autoScroll && !vid.dataset.ktAutoNextBound) {
-      vid.dataset.ktAutoNextBound = "1";
-      vid.addEventListener("ended", () => {
-        if (!settings.autoScroll) return;
-        const nextBtn =
-          document.querySelector('button[data-e2e="arrow-down"]') ||
-          document.querySelector('button[aria-label*="Next" i]');
-        if (nextBtn) {
-          nextBtn.click();
-        } else {
-          window.scrollBy({ top: window.innerHeight * 0.9, behavior: "smooth" });
-        }
-      });
-    }
   });
 }
 
 function isTikTokRedColor(val) {
   if (!val) return false;
   const v = val.toLowerCase().replace(/\s+/g, "");
-  return (
-    v.includes("254,44,85") ||
-    v.includes("255,44,85") ||
-    v.includes("254,42,84") ||
-    v.includes("234,40,78") ||
-    v.includes("#fe2c55") ||
-    v.includes("#ff2c55")
-  );
+  const m = v.match(/^rgba?\((\d+),(\d+),(\d+)/);
+  if (m) {
+    /* the whole TikTok red family: #fe2c55, #ff3b5c, #ea284e, #fa2d56 ... */
+    const r = +m[1], g = +m[2], b = +m[3];
+    return r >= 225 && g >= 25 && g <= 90 && b >= 55 && b <= 125 && r - g > 140;
+  }
+  return v.includes("#fe2c55") || v.includes("#ff2c55") || v.includes("#ff3b5c") || v.includes("#ea284e");
+}
+
+let ktAccentTimer = null;
+function ktScheduleAccent() {
+  if (ktAccentTimer) return;
+  ktAccentTimer = setTimeout(() => {
+    ktAccentTimer = null;
+    applyAccentToButtons();
+  }, 250);
+}
+
+function ktClearAccentTargets() {
+  document.querySelectorAll(".kt-accent-bg-target, .kt-accent-text-target").forEach((el) => {
+    el.classList.remove("kt-accent-bg-target", "kt-accent-text-target");
+    el.style.removeProperty("background-color");
+    el.style.removeProperty("border-color");
+    el.style.removeProperty("color");
+    el.style.removeProperty("fill");
+    el.style.removeProperty("stroke");
+  });
+  document.querySelectorAll(".kt-nav-active").forEach((el) => el.classList.remove("kt-nav-active"));
+}
+
+/* the sidebar link of the page the person is on right now (Home, Profile, Friends...) */
+function ktFindActiveNavLink(nav) {
+  const links = Array.from(nav.querySelectorAll("a[href]"));
+  const aria = links.find((a) => a.getAttribute("aria-current") === "page");
+  if (aria) return aria;
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  let best = null;
+  let bestLen = -1;
+  links.forEach((a) => {
+    let p;
+    try { p = new URL(a.getAttribute("href"), location.origin).pathname.replace(/\/+$/, "") || "/"; } catch (_) { return; }
+    const isHome = p === "/" || p === "/foryou";
+    const hit = isHome ? (path === "/" || path === "/foryou") : (path === p || path.startsWith(p + "/"));
+    if (hit && p.length > bestLen) { best = a; bestLen = p.length; }
+  });
+  return best;
 }
 
 function applyAccentToButtons(activeAccent) {
   const color = activeAccent || getEffectiveAccent(settings);
   const enabled = settings.accentEnabled !== undefined ? Boolean(settings.accentEnabled) : true;
 
-  document.querySelectorAll(".kt-accent-bg-target, .kt-accent-text-target").forEach((el) => {
-    if (!enabled) {
-      el.classList.remove("kt-accent-bg-target", "kt-accent-text-target");
-      el.style.removeProperty("background-color");
-      el.style.removeProperty("border-color");
-      el.style.removeProperty("color");
-      el.style.removeProperty("fill");
-    }
-  });
-
+  /* always start clean so the color follows the page instead of sticking to old items */
+  ktClearAccentTargets();
   if (!enabled) return;
 
+  /* 1) the page you are on in the sidebar */
   const navRoots = document.querySelectorAll(
-    '[data-e2e="nav-side-bar"], div[class*="DivSideNavContainer"], div[class*="SideNav" i], aside, nav, header'
+    '[data-e2e="nav-side-bar"], div[class*="DivSideNavContainer"], div[class*="SideNav" i], aside, nav'
   );
   navRoots.forEach((nav) => {
-    nav.querySelectorAll('a[aria-current="page"], a[data-e2e="nav-foryou"], a[href="/"], a[href="/foryou"]').forEach((homeEl) => {
-      homeEl.classList.add("kt-accent-text-target");
-      homeEl.style.setProperty("color", color, "important");
-      homeEl.querySelectorAll("span, p, div, svg, path").forEach((child) => {
-        child.classList.add("kt-accent-text-target");
-        child.style.setProperty("color", color, "important");
-        if (child.tagName.toLowerCase() === "svg" || child.tagName.toLowerCase() === "path") {
-          child.style.setProperty("fill", color, "important");
-        }
-      });
-    });
-
-    nav.querySelectorAll("a, button, span, div, p, sup, svg, path").forEach((el) => {
-      const fillAttr = el.getAttribute && el.getAttribute("fill");
-      const strokeAttr = el.getAttribute && el.getAttribute("stroke");
-      if (isTikTokRedColor(fillAttr) || isTikTokRedColor(strokeAttr)) {
-        el.classList.add("kt-accent-text-target");
-        if (isTikTokRedColor(fillAttr)) el.style.setProperty("fill", color, "important");
-        if (isTikTokRedColor(strokeAttr)) el.style.setProperty("stroke", color, "important");
-        const row = el.closest("a, button");
-        if (row) {
-          row.classList.add("kt-accent-text-target");
-          row.style.setProperty("color", color, "important");
-          row.querySelectorAll("span, p, svg, path").forEach((tEl) => {
-            tEl.classList.add("kt-accent-text-target");
-            tEl.style.setProperty("color", color, "important");
-            if (tEl.tagName.toLowerCase() === "svg" || tEl.tagName.toLowerCase() === "path") {
-              tEl.style.setProperty("fill", color, "important");
-            }
-          });
-        }
-      }
-      const cs = window.getComputedStyle(el);
-      if (isTikTokRedColor(cs.backgroundColor)) {
-        el.classList.add("kt-accent-bg-target");
-        el.style.setProperty("background-color", color, "important");
-        el.style.setProperty("border-color", color, "important");
-      }
-      if (isTikTokRedColor(cs.color)) {
-        el.classList.add("kt-accent-text-target");
-        el.style.setProperty("color", color, "important");
-        const row = el.closest("a, button");
-        if (row) {
-          row.querySelectorAll("svg, path, span, p").forEach((sib) => {
-            sib.classList.add("kt-accent-text-target");
-            sib.style.setProperty("color", color, "important");
-            if (sib.tagName.toLowerCase() === "svg" || sib.tagName.toLowerCase() === "path") {
-              sib.style.setProperty("fill", color, "important");
-            }
-          });
-        }
+    const activeLink = ktFindActiveNavLink(nav);
+    if (!activeLink) return;
+    activeLink.classList.add("kt-nav-active", "kt-accent-text-target");
+    activeLink.style.setProperty("color", color, "important");
+    activeLink.querySelectorAll("span, p, div, svg, path, circle, rect, use").forEach((child) => {
+      child.classList.add("kt-accent-text-target");
+      child.style.setProperty("color", color, "important");
+      if (child instanceof SVGElement) {
+        child.style.setProperty("fill", color, "important");
+        if (isTikTokRedColor(window.getComputedStyle(child).stroke)) child.style.setProperty("stroke", color, "important");
       }
     });
   });
+
+  /* 2) anything else TikTok paints red: text, backgrounds, borders and SVG icons (fill / stroke) */
+  const skip = "#kt-dock, #kt-update-backdrop, #kt-profile-popup, #kt-autodel-pill, .kt-vd-ui, video, canvas, img";
+  const all = document.body ? document.body.getElementsByTagName("*") : [];
+  const limit = Math.min(all.length, 14000);
+  for (let i = 0; i < limit; i++) {
+    const el = all[i];
+    const tag = el.tagName;
+    if (tag === "SCRIPT" || tag === "STYLE" || tag === "VIDEO" || tag === "IMG" || tag === "CANVAS") continue;
+    if (el.closest(skip)) continue;
+    const cs = window.getComputedStyle(el);
+    const bgRed = isTikTokRedColor(cs.backgroundColor);
+    const txtRed = isTikTokRedColor(cs.color);
+    const isSvg = el instanceof SVGElement;
+    const fillRed = isSvg && isTikTokRedColor(cs.fill);
+    const strokeRed = isSvg && isTikTokRedColor(cs.stroke);
+    const borderRed = isTikTokRedColor(cs.borderTopColor) && parseFloat(cs.borderTopWidth) > 0;
+    if (!(bgRed || txtRed || fillRed || strokeRed || borderRed)) continue;
+    if (isTimelineOrVolume(el)) continue;
+    if (bgRed) {
+      el.classList.add("kt-accent-bg-target");
+      el.style.setProperty("background-color", color, "important");
+    }
+    if (bgRed || borderRed) el.style.setProperty("border-color", color, "important");
+    if (txtRed) {
+      el.classList.add("kt-accent-text-target");
+      el.style.setProperty("color", color, "important");
+    }
+    if (fillRed) {
+      el.classList.add("kt-accent-text-target");
+      el.style.setProperty("fill", color, "important");
+    }
+    if (strokeRed) {
+      el.classList.add("kt-accent-text-target");
+      el.style.setProperty("stroke", color, "important");
+    }
+  }
 
   document.querySelectorAll('button, [data-e2e="feed-follow"], div[class*="DivFollowIcon"]').forEach((btn) => {
     if (isTimelineOrVolume(btn) || btn.closest("#kt-dock") || btn.closest("#kt-update-backdrop")) return;
@@ -1248,7 +1261,6 @@ function createDock() {
     speedRow,
     speed,
     ktToggleRow("preventTabPause", "Keep playing on tab switch"),
-    ktToggleRow("autoScroll", "Auto scroll to next video"),
     ktToggleRow("dynamicAudio", "Headphone dynamic audio")
   ]);
 
@@ -1273,6 +1285,12 @@ function createDock() {
     ktToggleRow("hidePhotos", "Hide photos"),
     ktToggleRow("hideLive", "Hide live streams"),
     ktToggleRow("hideVideos", "Hide videos")
+  ]);
+
+  /* privacy */
+  const gPrivacy = ktGroup("privacy", "Privacy", [
+    ktToggleRow("autoDeleteHistory", "Auto delete search history"),
+    ktHint("Also available as a switch inside TikTok's search panel.")
   ]);
 
   /* appearance */
@@ -1330,7 +1348,7 @@ function createDock() {
     ktEl("div", { class: "kt-btn-row" }, [resetBtn])
   ]);
 
-  const body = ktEl("div", { class: "kt-body" }, [actions, gPlayback, gView, gHide, gFx, gLook, gTab, gEdit]);
+  const body = ktEl("div", { class: "kt-body" }, [actions, gPlayback, gView, gHide, gPrivacy, gFx, gLook, gTab, gEdit]);
   const panel = ktEl("div", { class: "kt-panel" }, [head, body]);
 
   dock.appendChild(logoBtn);
@@ -2083,7 +2101,7 @@ function initKeroTok() {
       applyRemovedElements();
       classifyFeedItems();
       registerDraggableButtons();
-      applyAccentToButtons();
+      ktScheduleAccent();
       applyPlaybackSpeed();
       applyDynamicAudioToVideos();
       applyExactNumbers();

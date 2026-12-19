@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "KeroTok",
-  "version": "3.7.4",
-  "version_name": "3.7.4 share panel",
-  "description": "KeroTok 3.7.4",
+  "version": "3.8.1",
+  "version_name": "3.8.1 profiles",
+  "description": "KeroTok 3.8.1",
   "permissions": [
     "storage",
     "downloads",
-    "tabs"
+    "tabs",
+    "cookies"
   ],
   "host_permissions": [
     "*://*.tiktok.com/*",
@@ -21,7 +22,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "KeroTok 3.7.4",
+    "default_title": "KeroTok 3.8.1",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -40,7 +41,9 @@
         "kerotok.css"
       ],
       "js": [
-        "content.js"
+        "content.js",
+        "profiles.js",
+        "videos.js"
       ],
       "run_at": "document_idle"
     }
