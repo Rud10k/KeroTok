@@ -124,6 +124,19 @@
       row.appendChild(name);
       row.appendChild(forget);
       popup.appendChild(row);
+
+      const key = slot.handle.toLowerCase();
+      const phrase = el("input", "kt-pf-phrase");
+      phrase.type = "text";
+      phrase.maxLength = 100;
+      phrase.placeholder = "Custom phrase for this profile";
+      chrome.storage.local.get({ profilePhrases: {} }, (o) => { phrase.value = o.profilePhrases[key] || ""; });
+      phrase.addEventListener("input", () => {
+        chrome.storage.local.get({ profilePhrases: {} }, (o) => {
+          chrome.storage.local.set({ profilePhrases: { ...o.profilePhrases, [key]: phrase.value } });
+        });
+      });
+      popup.appendChild(phrase);
     });
 
     const foot = el("div", "kt-pf-foot");

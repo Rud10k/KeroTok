@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "KeroTok",
-  "version": "3.8.1",
-  "version_name": "3.8.1 profiles",
-  "description": "KeroTok 3.8.1",
+  "version": "3.9.3",
+  "version_name": "3.9.3",
+  "description": "KeroTok 3.9.3",
   "permissions": [
     "storage",
     "downloads",
     "tabs",
-    "cookies"
+    "cookies",
+    "unlimitedStorage"
   ],
   "host_permissions": [
     "*://*.tiktok.com/*",
@@ -22,7 +23,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "KeroTok 3.8.1",
+    "default_title": "KeroTok 3.9.3",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",
@@ -43,7 +44,9 @@
       "js": [
         "content.js",
         "profiles.js",
-        "videos.js"
+        "videos.js",
+        "features.js",
+        "plugins.js"
       ],
       "run_at": "document_idle"
     }

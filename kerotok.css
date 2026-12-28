@@ -1448,3 +1448,33 @@ html.kt-studio-dark #kt-studio-toggle:hover { filter: invert(1) hue-rotate(180de
   transform: rotate(45deg);
 }
 .kt-vd-picked { outline: 3px solid var(--kt-accent); outline-offset: -3px; }
+
+/* ---------- 3.9.0 ---------- */
+html.kt-custom-font body,
+html.kt-custom-font body *:not(svg):not(svg *) { font-family: var(--kt-font) !important; }
+#kt-falling { position: fixed; inset: 0; pointer-events: none; z-index: 999998; }
+#kt-phrase { margin-top: 6px; font-style: italic; color: var(--kt-accent); white-space: pre-wrap; }
+.kt-pf-phrase { width: 100%; box-sizing: border-box; margin: 2px 0 8px; padding: 5px 8px; border-radius: 6px;
+  border: 1px solid var(--kt-line); background: var(--kt-fill); color: var(--kt-text); }
+#kt-oldver { position: fixed; left: 16px; bottom: 16px; z-index: 2147483646; display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: 10px; background: var(--kt-bg); color: var(--kt-text); border: 1px solid var(--kt-line);
+  box-shadow: var(--kt-shadow); font-family: var(--kt-font); font-size: 14px; font-weight: 600; }
+#kt-oldver button { border: 0; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+#kt-oldver .kt-oldver-go { background: var(--kt-accent); color: #fff; }
+#kt-oldver .kt-oldver-x { background: var(--kt-fill); color: var(--kt-text); }
+html.kt-outdated #kt-clock, html.kt-outdated #kt-dock { display: none !important; }
+
+.kt-group-title { display: inline-flex; align-items: center; gap: 8px; }
+.kt-tab-icon { width: 18px; height: 18px; flex: none; }
+
+/* ---------- 3.9.3 video background ---------- */
+#kt-bg-video {
+  position: fixed !important; inset: 0 !important; z-index: -1 !important;
+  width: 100vw !important; height: 100vh !important; max-width: none !important;
+  object-fit: cover !important; transform: none !important; pointer-events: none !important;
+}
+html.kt-custom-bg article,
+html.kt-custom-bg div[class*="DivItemContainer"],
+html.kt-custom-bg div[class*="DivColumnListContainer"],
+html.kt-custom-bg div[class*="DivBrowserModeContainer"],
+html.kt-custom-bg div[class*="DivVideoContainer"] { background: transparent !important; }
